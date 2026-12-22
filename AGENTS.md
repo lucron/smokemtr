@@ -48,7 +48,8 @@ scripts/             check.sh (all checks), check-deps.sh (module allowlist)
 dev.sh               development helper: check, build, run, screenshot, go
 mock/                static UI mocks (generated data), kept as visual reference, not served: index.html, heatmap.html (hop heatmap, not implemented yet)
 docs/                design, ideas, dependencies.txt (module allowlist)
-examples/            config and Quadlet units for a new installation
+examples/            config, Quadlet units and Compose file for a new installation
+.github/workflows/   CI: checks, Compose test, release image
 testdata/            a complete SmokePing config
 ```
 
@@ -71,7 +72,8 @@ Demo data and live data never mix: keep the safeguards in the design's "Demo mod
 
 ## Deployment
 
-- `examples/` holds a config and Quadlet units for a new installation; the README describes it. Keep both working when flags, mounts or capabilities change.
+- `examples/` holds a config, Quadlet units and a Compose file for a new installation; the README describes them. Keep them working when flags, mounts or capabilities change. CI starts the Compose example.
+- **Release:** tag a commit on `main` whose checks passed (`git tag -a v0.1.1 -m v0.1.1`, push the tag). CI then publishes `ghcr.io/lucron/smokemtr` as `0.1.1`, `0.1` and `latest` for amd64 and arm64.
 - `./dev.sh deploy`: checks, builds `localhost/smokemtr:<version>`, tags it `:current`, restarts the units in `SMOKEMTR_UNITS` (default `smokemtr`) and runs their health checks; on failure it goes back to `:previous`. Deploy committed code, so the version in the page footer is a real commit (a `-dirty` version means uncommitted changes).
 - Settings of one machine (`SMOKEMTR_UNITS`, `SMOKEMTR_DEV_CONFIG`) go into `dev.local.sh`, which `dev.sh` reads and Git ignores.
 - With `SMOKEMTR_WEB_DIR` set, an instance serves templates and static files from a checkout, and edits there are live at once. Templates that need data the running binary does not provide yet answer 500 until the next deploy.

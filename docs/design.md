@@ -189,8 +189,8 @@ Sizes with demo data, gzipped by a reverse proxy: tree 2.3 KB; a 30-h series 9.6
 
 ## Container
 
-- Image: Alpine with `mtr` and the static binary, about 24 MB.
-- Runs as UID 1000, `cap_drop: ALL`, `no-new-privileges`, read-only root filesystem, sysctl `net.ipv4.ping_group_range: "0 2147483647"`.
+- Image: Alpine with `mtr` and the static binary, about 24 MB; releases on `ghcr.io/lucron/smokemtr`.
+- Runs as UID 1000 (under Docker as root, which alone gets added capabilities there; `examples/compose`), `cap_drop: ALL`, `no-new-privileges`, read-only root filesystem, sysctl `net.ipv4.ping_group_range: "0 2147483647"`.
 - Mounts: `/config` (read-only, SmokePing format), `/data` (SQLite).
 - Health: `smokemtr healthcheck` subcommand queries `/healthz` (no curl in the image).
 - One port, HTTP. TLS and access control belong to the reverse proxy.

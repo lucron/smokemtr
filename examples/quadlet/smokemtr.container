@@ -5,9 +5,9 @@ Description=SmokeMTR
 
 [Container]
 ContainerName=smokemtr
-# Built locally from the repository; there is no registry image to pull.
-Image=localhost/smokemtr:current
-Pull=never
+Image=ghcr.io/lucron/smokemtr:latest
+# Uncomment to update by itself; also needs podman-auto-update.timer enabled.
+#AutoUpdate=registry
 # An init as PID 1 reaps the helper processes mtr leaves behind. Without it
 # they pile up until the container cannot start any more processes.
 RunInit=true

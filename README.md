@@ -49,37 +49,45 @@ CGO_ENABLED=0 go build -o smokemtr ./cmd/smokemtr
 
 ## Installation
 
-SmokeMTR runs as one container on Linux. The files in [`examples/`](examples) run it as a systemd service with Podman Quadlet; everything below runs as root.
+SmokeMTR runs as one container on Linux. The image is `ghcr.io/lucron/smokemtr`, for amd64 and arm64: `latest` is the newest release, `0.1.1` a fixed one. [`examples/`](examples) has a config and files for Podman and Docker.
 
-1. Get the source and build the image:
+### Podman (Quadlet)
 
-   ```sh
-   git clone https://github.com/lucron/smokemtr.git && cd smokemtr
-   podman build --build-arg VERSION="$(git describe --tags --always)" -t localhost/smokemtr:current .
-   ```
+A systemd service, set up as root:
 
-2. Create the config and the data directory, which must belong to UID 1000. Then put your targets into `/etc/smokemtr/config`:
+```sh
+git clone https://github.com/lucron/smokemtr.git && cd smokemtr
+mkdir -p /etc/smokemtr /var/lib/smokemtr
+chown 1000:1000 /var/lib/smokemtr
+cp examples/config/config /etc/smokemtr/config
+cp examples/quadlet/smokemtr.* /etc/containers/systemd/
+systemctl daemon-reload
+systemctl start smokemtr
+```
 
-   ```sh
-   mkdir -p /etc/smokemtr /var/lib/smokemtr
-   cp examples/config/config /etc/smokemtr/config
-   chown 1000:1000 /var/lib/smokemtr
-   ```
+The service starts at boot. Put your targets into `/etc/smokemtr/config` and apply changes with `systemctl restart smokemtr`. Update with `podman pull ghcr.io/lucron/smokemtr:latest` and a restart.
 
-3. Install the units and start the service:
+### Docker Compose
 
-   ```sh
-   cp examples/quadlet/smokemtr.* /etc/containers/systemd/
-   systemctl daemon-reload
-   systemctl start smokemtr
-   ```
+```sh
+git clone https://github.com/lucron/smokemtr.git
+mkdir -p smokemtr-docker/config && cd smokemtr-docker
+cp ../smokemtr/examples/compose/compose.yaml .
+cp ../smokemtr/examples/config/config config/
+docker compose up -d
+```
 
-Open <http://127.0.0.1:8080>. The first values appear within 5 minutes. The units start at boot.
+Put your targets into `config/config` and apply changes with `docker compose restart`. Update with `docker compose pull && docker compose up -d`.
 
-- **Check the config:** `podman exec smokemtr /smokemtr check-config` prints warnings and the target tree. Apply changes with `systemctl restart smokemtr`.
-- **Log:** `podman logs smokemtr`.
-- **Access from other machines:** the example listens on 127.0.0.1 only. SmokeMTR has no login and speaks plain HTTP, so put a reverse proxy in front. Everyone who can open the site sees your targets and the routers on the way to them.
-- **Update:** `git pull`, build the image again, `systemctl restart smokemtr`. The database is migrated on start.
+### After the start
+
+Open <http://127.0.0.1:8080>. The first values appear within 5 minutes.
+
+- **Check the config:** `podman exec smokemtr /smokemtr check-config` (or `docker exec`) prints warnings and the target tree.
+- **Log:** `podman logs smokemtr` or `docker logs smokemtr`.
+- **Access from other machines:** the examples listen on 127.0.0.1 only. SmokeMTR has no login and speaks plain HTTP, so put a reverse proxy in front. Everyone who can open the site sees your targets and the routers on the way to them.
+- **Database:** it is migrated at the first start of a new version.
+- **Build it yourself:** `podman build -t smokemtr .` in the checkout.
 
 ## Live monitoring
 
@@ -110,7 +118,7 @@ The development helpers run Go and the checks in containers, so only Podman is r
 
 - [Design](docs/design.md): architecture, configuration, storage, route classification and the JSON API.
 - [Ideas](docs/ideas.md): possible extensions.
-- [Examples](examples): config and Quadlet units.
+- [Examples](examples): config, Quadlet units and a Compose file.
 - [UI mock](mock/index.html): the original self-contained visual reference, with generated data.
 - [Agent instructions](AGENTS.md): repository conventions and checks.
 
