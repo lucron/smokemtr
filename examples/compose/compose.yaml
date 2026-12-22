@@ -1,0 +1,41 @@
+# SmokeMTR with Docker Compose. Put the config into ./config/config first
+# (examples/config). Installation: README.md, "Docker Compose".
+services:
+  smokemtr:
+    image: ghcr.io/lucron/smokemtr:latest
+    container_name: smokemtr
+    restart: unless-stopped
+    # An init as PID 1 reaps the helper processes mtr leaves behind.
+    init: true
+    # mtr needs NET_RAW for the traces, and Docker gives added capabilities to
+    # root only. This root has no other capability and a read-only filesystem.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    # Lets the pinger open unprivileged ICMP sockets.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    volumes:
+      - ./config:/config:ro
+      # SQLite database smokemtr.db. Docker creates the directory; it must
+      # belong to root.
+      - ./data:/data
+    # Only on this machine. There is no login: put a reverse proxy with TLS,
+    # and access control if you need it, in front before opening it to others.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "/smokemtr", "healthcheck"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+networks:
+  default:
+    # For the FPing6 targets; needs Docker 27 or newer. Remove it, and the
+    # FPing6 targets, on older versions or without IPv6.
+    enable_ipv6: true

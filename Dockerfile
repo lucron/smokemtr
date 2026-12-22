@@ -1,12 +1,14 @@
 # Build: static binary in the Go image. Runtime: Alpine with mtr, which runs
 # the scheduled traces (needs NET_RAW in the container), and the binary.
-FROM docker.io/library/golang:1.26-alpine AS build
+# The build runs on the native platform and cross-compiles for the target.
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/smokemtr ./cmd/smokemtr
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/smokemtr ./cmd/smokemtr
 
 FROM docker.io/library/alpine:3
 ARG VERSION=dev

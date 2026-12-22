@@ -1,0 +1,93 @@
+# Checks every push to main and every pull request. A version tag (v1.2.3)
+# also publishes the image to ghcr.io, for amd64 and arm64.
+# Actions are pinned to commits; update them deliberately.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - run: sh scripts/check.sh
+
+  # Starts the Compose example with an image built here. The runners block ICMP
+  # to the internet, so ping and mtr are tried inside the container only.
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t ghcr.io/lucron/smokemtr:latest .
+      - name: start the example
+        working-directory: examples/compose
+        run: |
+          mkdir config && cp ../config/config config/
+          docker compose up -d --pull never --wait --wait-timeout 90
+          docker compose exec -T smokemtr /smokemtr check-config
+          docker compose exec -T smokemtr /smokemtr ping -c 2 127.0.0.1
+          docker compose exec -T smokemtr mtr -n -r -c 1 127.0.0.1 | tee trace.txt
+          grep -q '127\.0\.0\.1 *0\.0%' trace.txt
+          curl -sSf http://127.0.0.1:8080/ | grep -q SmokeMTR
+      - name: log
+        if: always()
+        working-directory: examples/compose
+        run: docker compose logs
+
+  image:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, compose]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # v1.2.3 becomes the tags 1.2.3, 1.2 and latest.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=SmokeMTR
+            org.opencontainers.image.licenses=GPL-3.0-only
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ github.ref_name }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
