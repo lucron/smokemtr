@@ -1,0 +1,29 @@
+{{define "base"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{with .Title}}{{.}} – {{end}}SmokeMTR</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<script src="/static/graph.js" defer></script>
+</head>
+<body{{with .Kind}} data-page="{{.}}"{{end}}>
+<header><a class="brand" href="/">SmokeMTR</a><span class="crumbs">{{range .Crumbs}}<span class="muted">›</span> {{if .Cur}}<span>{{.Menu}}</span>{{else}}<a href="{{.URL}}">{{.Menu}}</a>{{end}} {{end}}</span><span class="sp"></span>{{if .Demo}}<span class="demo" title="Generated data, nothing here was measured">demo data</span>{{end}}<button type="button" class="theme" hidden></button></header>
+<div class="wrap">
+{{with .Nav}}<nav>{{template "navlist" .}}</nav>{{end}}
+<main>
+{{block "main" .}}{{end}}
+<footer class="muted">SmokeMTR {{.Version}}{{if .Demo}} · demo data, generated, nothing measured{{end}}</footer>
+</main>
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "navlist"}}<ul>{{range .}}<li><a href="{{.URL}}"{{if .Cur}} class="cur"{{end}}>{{.Menu}}</a>{{with .Children}}{{template "navlist" .}}{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "losskey"}}<div class="key"><span class="muted">loss per 20 pings</span><span><span class="sw l0"></span>0</span><span><span class="sw l1"></span>1</span><span><span class="sw l2"></span>2</span><span><span class="sw l3"></span>3</span><span><span class="sw l4"></span>4–9</span><span><span class="sw l5"></span>10–18</span><span><span class="sw l6"></span>19–20</span></div>{{end}}
+
+{{/* An AS path by its letter and colour (routeRef). */}}
+{{define "routeref"}}{{if .Letter}}<span class="sw {{.Class}}"></span><b>{{.Letter}}</b>{{else}}—{{end}}{{end}}

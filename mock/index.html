@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmokeMTR</title>
+<style>
+:root{--bg:#fff;--fg:#1b1b1b;--muted:#6b6b6b;--line:#dcdcdc;--panel:#f5f5f2;--link:#0b57d0;--smoke:0,0,0;--grid:rgba(0,0,0,.07);--tip:#fff;--hl:#fff1bf;--demo:#8a5a00;--demo-bg:#fff1bf}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--hl:#433a1c;--demo:#ffd47a;--demo-bg:#433a1c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+header{display:flex;gap:14px;align-items:baseline;padding:9px 16px;border-bottom:1px solid var(--line)}
+header .brand{font-weight:700;font-size:16px;color:var(--fg)}
+header .sp{flex:1}
+.demo{white-space:nowrap;font-size:12px;font-weight:600;color:var(--demo);background:var(--demo-bg);border-radius:3px;padding:1px 6px}
+.crumbs a,.crumbs span{margin-right:4px}
+.muted{color:var(--muted)}
+.wrap{display:flex;align-items:flex-start}
+nav{width:210px;flex:none;padding:10px 10px 24px 16px;font-size:13px;border-right:1px solid var(--line);background:var(--panel);min-height:calc(100vh - 41px)}
+nav ul{list-style:none;margin:0;padding-left:12px}nav>ul{padding-left:0}
+nav li{margin:1px 0}nav a.cur{font-weight:650;color:var(--fg)}
+main{flex:1;min-width:0;padding:10px 16px 40px;max-width:1120px}
+h1{font-size:19px;margin:6px 0 2px}h2{font-size:14px;margin:18px 0 0;font-weight:600}
+.meta{font-size:12.5px;margin-bottom:6px}
+.key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:6px 0 2px;align-items:center}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:3px}
+.g{position:relative;margin:4px 0 0}
+.g canvas{display:block;width:100%;cursor:crosshair}
+.leg{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}.leg b{color:var(--fg);font-weight:600}
+.tip{position:absolute;z-index:5;background:var(--tip);border:1px solid var(--line);border-radius:4px;box-shadow:0 3px 12px rgba(0,0,0,.18);padding:7px 9px;font-size:12px;pointer-events:none;max-width:calc(100vw - 24px);overflow-x:auto}
+.tip.pin{pointer-events:auto;border-color:var(--fg)}
+.tip .th{font-weight:600;margin-bottom:2px}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.hops{margin-top:5px}.hops th{font-weight:600;text-align:right;color:var(--muted);padding:1px 6px;border-bottom:1px solid var(--line)}
+.hops td{padding:1px 6px;text-align:right;white-space:nowrap}.hops td.l,.hops th.l{text-align:left}
+.hops tr.chg td{background:var(--hl)}.hops .rl{color:var(--muted);font-style:italic}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.st{width:100%;font-size:13px}.st td,.st th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.st th{color:var(--muted);font-weight:600}.st .l{text-align:left}.st tr.grp td{background:var(--panel);font-weight:600;text-align:left}
+.st canvas{display:block}
+.chg-t td,.chg-t th{padding:3px 8px;border-bottom:1px solid var(--line);font-size:13px;text-align:left}
+.chg-t th{color:var(--muted);font-weight:600}
+.tgt{margin:14px 0 4px}
+footer{font-size:12px;margin-top:28px}
+@media (max-width:760px){.wrap{display:block}nav{width:auto;min-height:0;border-right:0;border-bottom:1px solid var(--line)}nav>ul{columns:2}main{padding:8px 12px 32px}.st td.l{white-space:normal;overflow-wrap:anywhere}.chg-t td:last-child{overflow-wrap:anywhere}.st .opt,.hops .as,.hops .mono{display:none}.hops td.l{white-space:normal;overflow-wrap:anywhere}.tip{right:0}}
+</style>
+</head>
+<body>
+<header><a class="brand" href="#/">SmokeMTR</a><span class="crumbs" id="crumbs"></span><span class="sp"></span><span class="demo" title="Generated data, nothing here was measured">mock data</span></header>
+<div class="wrap"><nav id="nav"></nav><main id="main"></main></div>
+<script>
+'use strict';
+// ---- Mock target tree, mirroring a SmokePing Targets file -------------------
+// [id, menu, host, base latency ms]; group options are inherited like SmokePing variables.
+const TREE={menu:'Top',title:'Network Latency Grapher',remark:'Latency and route history of an internet uplink.',probe:'FPing',trace:'MTR',children:[
+ {id:'ISP',menu:'ISP routers',short:1,t:[['gateway','gateway','198.51.100.10',2],['core1','core1.isp.example','198.51.100.82',3],['core2','core2.isp.example','198.51.100.95',3.4],['decix','DE-CIX router','198.51.100.105',8.5],['pop1','pop1','198.51.100.177',4],['voip','voip','198.51.100.30',3.6]]},
+ {id:'InternetSites',menu:'Internet Sites',t:[['Facebook','Facebook','facebook.com',14],['Youtube','YouTube','youtube.com',11],['Google','Google','google.de',10],['Twitter','Twitter','twitter.com',18],['Reddit','Reddit','reddit.com',15],['twitch','twitch.tv','twitch.tv',16]]},
+ {id:'AWS',menu:'AWS',t:[['us-east-1','us-east-1','s3-external-1.amazonaws.com',96],['us-west-2','us-west-2','s3-us-west-2.amazonaws.com',165],['us-west-1','us-west-1','s3-us-west-1.amazonaws.com',158],['eu-west-1','eu-west-1','s3-eu-west-1.amazonaws.com',28],['eu-central-1','eu-central-1','s3-eu-central-1.amazonaws.com',9],['ap-southeast-1','ap-southeast-1','s3-ap-southeast-1.amazonaws.com',168],['ap-northeast-1','ap-northeast-1','s3-ap-northeast-1.amazonaws.com',235],['ap-southeast-2','ap-southeast-2','s3-ap-southeast-2.amazonaws.com',292],['ap-northeast-2','ap-northeast-2','s3-ap-northeast-2.amazonaws.com',262],['sa-east-1','sa-east-1','s3-sa-east-1.amazonaws.com',205]]},
+ {id:'Europe',menu:'Europe',title:'European Connectivity',children:[
+  {id:'Germany',menu:'Germany',t:[['Heise','Heise','heise.de',12],['Hetzner','Hetzner','hetzner.de',11],['Golem','Golem','golem.de',13]]}]},
+ {id:'CDN',menu:'CDNs',t:[['Cloudflare','Cloudflare','www.cloudflare.com',8],['Akamai','Akamai','www.akamai.com',9],['Fastly','Fastly','www.fastly.com',9],['CloudFront','Amazon CloudFront','d1.awsstatic.com',10],['GoogleCDN','Google','www.gstatic.com',8],['AzureCDN','Azure CDN','ajax.aspnetcdn.com',11],['Bunny','Bunny CDN','bunny.net',10],['Gcore','Gcore','gcore.com',12]]},
+ {id:'Content',menu:'Content providers',t:[['Netflix','Netflix','www.netflix.com',10],['Spotify','Spotify','www.spotify.com',12],['Wikipedia','Wikipedia','wikipedia.org',22],['Apple','Apple','www.apple.com',10],['Microsoft','Microsoft','www.microsoft.com',11],['GitHub','GitHub','github.com',13],['Steam','Steam','store.steampowered.com',14],['Amazon','Amazon.de','www.amazon.de',10],['ARD','ARD Mediathek','www.ardmediathek.de',12],['Telekom','Telekom','www.telekom.de',9]]},
+ {id:'Infrastructure',menu:'Internet infrastructure',t:[['RootA','Root server A','a.root-servers.net',11],['RootF','Root server F','f.root-servers.net',9],['RootK','Root server K','k.root-servers.net',10],['RootL','Root server L','l.root-servers.net',10],['DE-CIX','DE-CIX','de-cix.net',9],['RIPE','RIPE NCC','www.ripe.net',17],['GoogleTime','Google NTP','time.google.com',10]]},
+ {id:'World',menu:'Around the world',t:[['Falkenstein','Hetzner Falkenstein','fsn1-speed.hetzner.com',13],['Roubaix','OVH Roubaix','proof.ovh.net',19],['Stockholm','Tele2 Sweden','speedtest.tele2.net',31],['Helsinki','Hetzner Helsinki','hel1-speed.hetzner.com',37],['Ashburn','Hetzner Ashburn','ash-speed.hetzner.com',98],['InternetArchive','Internet Archive','archive.org',162],['Hillsboro','Hetzner Hillsboro','hil-speed.hetzner.com',158],['Singapore','Hetzner Singapore','sin-speed.hetzner.com',182],['SouthAfrica','South Africa','www.gov.za',188]]},
+ {id:'DNS',menu:'DNS',t:[['GoogleDNS1','Google DNS 1','8.8.8.8',9],['GoogleDNS2','Google DNS 2','8.8.4.4',9],['OpenDNS1','OpenDNS1','208.67.222.222',10],['OpenDNS2','OpenDNS2','208.67.220.220',10],['CloudflareDNS1','Cloudflare DNS 1','1.1.1.1',8],['CloudflareDNS2','Cloudflare DNS 2','1.0.0.1',8],['L3-1','Level3 DNS 1','4.2.2.1',11],['L3-2','Level3 DNS 2','4.2.2.2',11],['Quad9','Quad9','9.9.9.9',9],['ISP','ISP','198.51.100.53',3]]},
+ {id:'DNSProbes',menu:'DNS Probes',probe:'DNS',trace:'none',t:[['GoogleDNS1','Google DNS 1','8.8.8.8',13],['CloudflareDNS1','Cloudflare DNS 1','1.1.1.1',11],['Quad9','Quad9','9.9.9.9',14],['ISP','ISP','198.51.100.53',6]]}
+]};
+
+const RANGES=[{id:'3h',label:'Last 3 hours',n:36,step:300},{id:'30h',label:'Last 30 hours',n:360,step:300},
+ {id:'10d',label:'Last 10 days',n:240,step:3600},{id:'360d',label:'Last 360 days',n:360,step:86400}];
+const LOSSC=['#26ff00','#00b8ff','#0059ff','#5e00ff','#7e00ff','#dd00ff','#ff0000'];
+const LOSSL=['0','1','2','3','4–9','10–18','19–20'];
+const PATHC=['#4c78a8','#f58518','#54a24b'];
+const NOW=Math.floor(Date.now()/300000)*300;
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+// ---- Tree setup -----------------------------------------------------------
+const BYKEY={},LEAVES=[];
+(function walk(n,parent,key){
+ n.parent=parent;n.key=key;BYKEY[key]=n;
+ for(const k of ['probe','trace','short'])if(n[k]===undefined&&parent)n[k]=parent[k];
+ if(n.t)n.children=n.t.map(([id,menu,host,base])=>({id,menu,host,base,title:menu+' ('+host+')'}));
+ for(const c of n.children||[]){walk(c,n,key?key+'/'+c.id:c.id);if(!c.children){c.h=h32(c.key);c.trace=c.trace!=='none';LEAVES.push(c)}}
+})(TREE,null,'');
+
+// ---- Deterministic mock data ------------------------------------------------
+function h32(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const seedAt=(tg,t,salt=0)=>(tg.h^Math.imul(Math.floor(t/300)+1+salt,2654435761))>>>0;
+
+function pathAt(tg,t){ // 0=A, 1=B (other transit), 2=C (same AS, other router)
+ if(!tg.trace)return 0;
+ if(tg.h%3===0&&t>=NOW-9*3600&&t<NOW-6.5*3600)return 1;
+ if(tg.h%5===1&&t>=NOW-20*3600&&t<NOW-19*3600)return 2;
+ const d=Math.floor(t/86400),r=rng(tg.h^Math.imul(d+7,0x9E3779B1));
+ const on=r(),s=d*86400+Math.floor(r()*24)*3600,L=(1+Math.floor(r()*10))*3600,which=r()<0.3?2:1;
+ return on<0.16&&t>=s&&t<s+L?which:0;
+}
+function incident(tg,t){
+ if(tg.h%4===0&&t>=NOW-26*3600&&t<NOW-25.2*3600)return true;
+ const d=Math.floor(t/86400),r=rng(tg.h^Math.imul(d+99,0x85EBCA6B));
+ const on=r(),s=d*86400+Math.floor(r()*86400/300)*300;
+ return on<0.08&&t>=s&&t<s+(2+Math.floor(r()*12))*300;
+}
+function stepData(tg,t){
+ const r=rng(seedAt(tg,t)),p=pathAt(tg,t),hour=(t/3600+2)%24,eve=Math.max(0,Math.sin((hour-14)/24*2*Math.PI));
+ let base=tg.base*(1+0.05*eve)+(p===1?tg.base*0.22+3:p===2?0.4:0);
+ const spread=0.12+tg.base*0.015+eve*tg.base*0.035;
+ let loss=0;const lr=r();
+ if(lr<0.04)loss=1;if(lr<0.012)loss=2+Math.floor(r()*4);if(lr<0.0015)loss=20;
+ if(incident(tg,t)){loss=Math.max(loss,1+Math.floor(r()*9));base*=1.35}
+ const s=[];for(let k=0;k<20-loss;k++)s.push(base-Math.log(1-r()*0.999)*spread*(r()<0.07?7:1));
+ s.sort((a,b)=>a-b);
+ return {t,s,loss,med:s.length?s[s.length>>1]:NaN,p};
+}
+function bucketData(tg,t,S){
+ const sub=S===3600?12:24,dt=S/sub,pool=[],mix=[0,0,0];let lost=0;
+ for(let k=0;k<sub;k++){const d=stepData(tg,t+k*dt);pool.push(...d.s);lost+=d.loss;mix[d.p]++}
+ pool.sort((a,b)=>a-b);
+ const keep=Math.round(20*(1-lost/(sub*20))),s=[];
+ for(let q=0;q<keep;q++)s.push(pool[Math.min(pool.length-1,Math.floor((q+.5)/keep*pool.length))]);
+ return {t,s,loss:lost/sub,med:pool.length?pool[pool.length>>1]:NaN,p:mix.indexOf(Math.max(...mix)),mix,sub};
+}
+
+function hopsFor(tg,p){
+ const H=(n,ip,as,o={})=>({n,ip,as,...o});
+ const hops=[H('gateway.lan','192.168.0.1','')];
+ const dip=/^[\d.]+$/.test(tg.host)?tg.host:'192.0.2.'+(1+tg.h%250);
+ const dest=H(tg.host,dip,tg.parent.id==='ISP'||tg.host.startsWith('198.51.100.')?'AS64500':'AS'+(64510+tg.h%30));
+ if(tg.short){
+  hops.push(p===2?H('bras2.isp.example','198.51.100.2','AS64500'):H('bras1.isp.example','198.51.100.1','AS64500'));
+  if(p===1)hops.push(H('cr1.rz2.isp.example','198.51.100.94','AS64500',{slow:1}));
+  hops.push(dest);return hops;
+ }
+ hops.push(H('bras1.isp.example','198.51.100.1','AS64500'));
+ if(p===1){
+  hops.push(H('cr1.rz2.isp.example','198.51.100.94','AS64500',{slow:1}),H('ams1.transit-b.example','203.0.113.130','AS64502'));
+  if(tg.base>60)hops.push(H('lon2.transit-b.example','203.0.113.138','AS64502'),H('iad1.transit-b.example','203.0.113.150','AS64502'));
+ }else{
+  hops.push(H('cr1.rz1.isp.example','198.51.100.81','AS64500'),
+   p===2?H('ffm2.transit-a.example','203.0.113.10','AS64501',{rl:1}):H('ffm1.transit-a.example','203.0.113.9','AS64501',{rl:1}));
+  hops.push(H('','','',{star:1}));
+  if(tg.base>60)hops.push(H('lon1.transit-a.example','203.0.113.33','AS64501'),H('nyc1.transit-a.example','203.0.113.41','AS64501'));
+ }
+ if(tg.base>150)hops.push(H('far1.transit-x.example','203.0.113.77','AS64503'));
+ hops.push(H('edge1.'+(/^[\d.]+$/.test(tg.host)?'dest.example':tg.host.replace(/^www\./,'')),'203.0.113.'+(160+tg.h%90),dest.as),dest);
+ return hops;
+}
+function hopStats(tg,p,seed,destMed,destLoss){
+ const hops=hopsFor(tg,p),r=rng(seed),N=hops.length,dead=!isFinite(destMed);
+ return hops.map((h,k)=>{
+  if(h.star)return {...h,loss:100};
+  const last=k===N-1;
+  let lat=k===0?0.35+r()*0.3:last?destMed:0.4+((dead?tg.base:destMed)-0.4)*Math.pow(k/(N-1),1.25)*(0.92+r()*0.12);
+  if(h.slow)lat+=3+r()*7;
+  const lossP=dead&&k>2?100:last?destLoss*100:h.rl?20+Math.floor(r()*5)*10:0;
+  const got=Math.round(10*(1-lossP/100));let sum=0,best=Infinity,worst=0;
+  for(let c=0;c<got;c++){const v=lat*(0.97+r()*0.06)-Math.log(1-r()*0.99)*(h.slow?3:0.15+lat*0.02);sum+=v;best=Math.min(best,v);worst=Math.max(worst,v)}
+  return {...h,loss:Math.round((1-got/10)*100),avg:got?sum/got:NaN,best,worst,rl:h.rl&&!last};
+ });
+}
+const asSeq=h=>h.filter(x=>x.as).map(x=>x.as).filter((a,i,arr)=>a!==arr[i-1]).join(' ');
+function diffHops(a,b){
+ for(let k=0;k<Math.max(a.length,b.length);k++){
+  if((a[k]&&a[k].ip)!==(b[k]&&b[k].ip))return 'hop '+(k+1)+': '+((a[k]&&(a[k].n||'???'))||'—')+' → '+((b[k]&&(b[k].n||'???'))||'—');
+ }
+ return '';
+}
+
+const CACHE={};
+function series(tg,R){
+ const key=tg.key+'|'+R.id;if(CACHE[key])return CACHE[key];
+ const S=R.step,t1=Math.floor(NOW/S)*S,t0=t1-R.n*S,pts=[];
+ for(let i=0;i<R.n;i++){const t=t0+i*S;pts.push(S===300?stepData(tg,t):bucketData(tg,t,S))}
+ const hi=pts.filter(d=>d.s.length).map(d=>d.s[Math.floor(d.s.length*.85)]).sort((a,b)=>a-b);
+ const mmax=Math.max(0,...pts.filter(d=>isFinite(d.med)).map(d=>d.med));
+ let ymax=Math.max(hi.length?hi[Math.floor(hi.length*.97)]*1.15:10,mmax*1.1,1);
+ const st=nice(ymax/4);ymax=Math.ceil(ymax/st)*st;const yt=[];for(let v=st;v<=ymax+1e-9;v+=st)yt.push(v);
+ return CACHE[key]={S,t0,t1,pts,ymax,yt,xt:ticks(t0,t1,R.id)};
+}
+function nice(x){const p=Math.pow(10,Math.floor(Math.log10(x))),f=x/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p}
+function ticks(t0,t1,rid){
+ const out=[],d=new Date(t0*1000),s=()=>d.getTime()/1000;
+ if(rid==='360d'){d.setDate(1);d.setHours(0,0,0,0);while(s()<t1){if(s()>=t0)out.push([s(),d.getMonth()?MON[d.getMonth()]:String(d.getFullYear())]);d.setMonth(d.getMonth()+1)}return out}
+ if(rid==='10d'){d.setHours(0,0,0,0);while(s()<t1){if(s()>=t0)out.push([s(),DAY[d.getDay()]+' '+d.getDate()]);d.setDate(d.getDate()+1)}return out}
+ const every=rid==='3h'?30:180;d.setMinutes(Math.floor(d.getMinutes()/30)*30,0,0);
+ while(s()<t1){const m=d.getHours()*60+d.getMinutes();if(s()>=t0&&m%every===0)out.push([s(),m===0&&rid!=='3h'?DAY[d.getDay()]:pad(d.getHours())+':'+pad(d.getMinutes())]);d.setTime(d.getTime()+1800000)}
+ return out;
+}
+
+// ---- Formatting -------------------------------------------------------------
+const pad=n=>String(n).padStart(2,'0');
+const fms=v=>!isFinite(v)?'—':v<10?v.toFixed(1):v<100?v.toFixed(1):Math.round(v)+'';
+const lossIdx=l=>{l=Math.round(l);return l<=0?0:l<=3?l:l<=9?4:l<=18?5:6};
+function ftime(t,S){const d=new Date(t*1000),hm=pad(d.getHours())+':'+pad(d.getMinutes());
+ return S>=86400?DAY[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear():DAY[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()]+' '+hm}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// ---- Graph ------------------------------------------------------------------
+let PIN=null,CUR=null;
+function Graph(parent,tg,R,h){
+ const g={tg,R,h,hover:-1,ser:series(tg,R)};
+ g.wrap=document.createElement('div');g.wrap.className='g';
+ g.cv=document.createElement('canvas');g.tip=document.createElement('div');g.tip.className='tip';g.tip.hidden=true;
+ g.wrap.append(g.cv,g.tip);parent.append(g.wrap);g.ctx=g.cv.getContext('2d');
+ new ResizeObserver(()=>{draw(g);if(g.hover>=0)showTip(g)}).observe(g.wrap);
+ g.cv.addEventListener('mousemove',e=>{if(PIN)return;const i=idxAt(g,e);if(i!==g.hover){g.hover=i;draw(g);showTip(g)}});
+ g.cv.addEventListener('mouseleave',()=>{if(PIN===g)return;g.hover=-1;draw(g);g.tip.hidden=true});
+ g.cv.addEventListener('click',e=>{const i=idxAt(g,e);if(PIN){const same=PIN===g&&i===g.hover;unpin();if(same)return}if(i>=0)pin(g,i)});
+ return g;
+}
+function idxAt(g,e){const {L,PW}=g.geo,i=Math.floor((e.offsetX-L)/PW*g.ser.pts.length);return i>=0&&i<g.ser.pts.length?i:-1}
+function draw(g){
+ const W=g.wrap.clientWidth;if(!W)return;
+ const H=g.h,dpr=window.devicePixelRatio||1,c=g.ctx;
+ if(g.cv.width!==Math.round(W*dpr)||g.cv.height!==Math.round(H*dpr)){g.cv.width=Math.round(W*dpr);g.cv.height=Math.round(H*dpr);g.cv.style.height=H+'px'}
+ c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+ const smoke=css('--smoke'),grid=css('--grid'),muted=css('--muted'),line=css('--line'),fg=css('--fg');
+ const RIB=g.tg.trace?6:0,L=46,T=6,PW=W-L-8,PH=H-T-18-RIB-2,{pts,ymax,t0,t1}=g.ser,n=pts.length,bw=PW/n;
+ g.geo={L,PW,T,PH};
+ const y=v=>T+PH-Math.min(v,ymax)/ymax*PH;
+ c.font='11px system-ui,sans-serif';c.lineWidth=1;c.strokeStyle=grid;c.fillStyle=muted;c.textAlign='right';c.textBaseline='middle';
+ for(const v of g.ser.yt){const yy=Math.round(y(v))+.5;c.beginPath();c.moveTo(L,yy);c.lineTo(L+PW,yy);c.stroke();c.fillText(fms(v)+' ms',L-4,yy)}
+ c.textAlign='center';c.textBaseline='top';let lastX=-1e9;
+ for(const [t,lab] of g.ser.xt){const xx=Math.round(L+(t-t0)/(t1-t0)*PW)+.5,lw=c.measureText(lab).width;c.beginPath();c.moveTo(xx,T);c.lineTo(xx,T+PH);c.stroke();
+  if(xx-lw/2>L&&xx+lw/2<L+PW&&xx-lw/2>lastX+8){c.fillText(lab,xx,T+PH+RIB+5);lastX=xx+lw/2}}
+ for(let i=0;i<n;i++){const d=pts[i],s=d.s,m=s.length,x=L+i*bw,w=Math.max(bw,1);
+  if(!isFinite(d.med)){c.fillStyle='rgba(255,0,0,.14)';c.fillRect(x,T,w,PH);continue}
+  c.fillStyle='rgba('+smoke+',.085)';
+  for(let k=0;k<m>>1;k++){const a=y(s[m-1-k]),b=y(s[k]);c.fillRect(x,a,w,Math.max(b-a,.6))}}
+ for(let i=0;i<n;i++){const d=pts[i];if(!isFinite(d.med))continue;c.fillStyle=LOSSC[lossIdx(d.loss)];c.fillRect(L+i*bw,y(d.med)-1,Math.max(bw,1.5),2)}
+ if(RIB){const ry=T+PH+2;
+  for(let i=0;i<n;i++){const d=pts[i],x=Math.floor(L+i*bw),w=Math.ceil(bw)+1;
+   if(d.mix){let yy=ry;for(let p=0;p<3;p++){const hh=d.mix[p]/d.sub*RIB;if(hh){c.fillStyle=PATHC[p];c.fillRect(x,yy,w,hh);yy+=hh}}}
+   else{c.fillStyle=PATHC[d.p];c.fillRect(x,ry,w,RIB)}}
+  c.setLineDash([3,3]);
+  for(let i=1;i<n;i++)if(pts[i].p!==pts[i-1].p){const xx=Math.round(L+i*bw)+.5;c.strokeStyle=PATHC[pts[i].p];c.beginPath();c.moveTo(xx,T);c.lineTo(xx,T+PH);c.stroke()}
+  c.setLineDash([])}
+ c.strokeStyle=line;c.strokeRect(L+.5,T+.5,PW,PH);
+ if(g.hover>=0){const x=L+g.hover*bw;c.strokeStyle=fg;c.globalAlpha=.55;c.strokeRect(Math.round(x)+.5,T+.5,Math.max(Math.round(bw),2),PH+RIB+2);c.globalAlpha=1}
+}
+function showTip(g){
+ const d=g.ser.pts[g.hover];if(!d){g.tip.hidden=true;return}
+ const tg=g.tg,S=g.ser.S,prev=g.ser.pts[g.hover-1];
+ let h='<div class="th">'+ftime(d.t,S)+(S===300?' – '+ftime(d.t+S,S).split(' ').pop():S===3600?' (1 h)':'')+'</div>';
+ h+='<div>median <b>'+fms(d.med)+' ms</b> · loss <b>'+(S===300?d.loss+'/20':(d.loss/20*100).toFixed(1)+' %')+'</b>'+(d.loss?' <span class="sw" style="background:'+LOSSC[lossIdx(d.loss)]+'"></span>':'');
+ if(tg.trace){
+  h+=' · path <span class="sw" style="background:'+PATHC[d.p]+'"></span><b>'+'ABC'[d.p]+'</b>';
+  if(d.mix)h+=' <span class="muted">('+d.mix.map((c,p)=>c?'ABC'[p]+' '+c+'/'+d.sub:'').filter(Boolean).join(', ')+(S===3600?' steps':' samples')+')</span>';
+  else if(prev&&prev.p!==d.p)h+=' <b>changed</b> <span class="muted">(was '+'ABC'[prev.p]+(asSeq(hopsFor(tg,prev.p))!==asSeq(hopsFor(tg,d.p))?', AS path':', same AS path')+')</span>';
+ }
+ h+='</div>';
+ if(!tg.trace)h+='<div class="muted">No trace for this target (<span class="mono">trace = none</span>).</div>';
+ else{
+  const hs=hopStats(tg,d.p,seedAt(tg,d.t,77),d.med,d.loss/20),ph=prev&&prev.p!==d.p?hopsFor(tg,prev.p):null;
+  h+='<table class="hops"><tr><th>#</th><th class="l">Host</th><th class="l as">AS</th><th>Loss</th><th>Avg</th><th>Best</th><th>Wrst</th></tr>';
+  hs.forEach((x,k)=>{
+   // A silent hop on either side is no change (design, "Path changes").
+   const chg=ph&&!x.star&&(!ph[k]||!ph[k].star&&ph[k].ip!==x.ip)?' class="chg"':'';
+   if(x.star){h+='<tr'+chg+'><td>'+(k+1)+'</td><td class="l muted">???</td><td class="as"></td><td>100%</td><td></td><td></td><td></td></tr>';return}
+   const lc=x.rl&&x.loss?' class="rl" title="Loss only at this hop, not at the destination: likely ICMP rate limiting"':'';
+   // As mtr shows it: the name, the address only without a name or when pinned.
+   const named=x.n&&x.n!==x.ip,host=esc(named?x.n:x.ip)+(named&&PIN===g?' <span class="mono muted">'+x.ip+'</span>':'');
+   h+='<tr'+chg+'><td>'+(k+1)+'</td><td class="l" title="'+x.ip+'">'+host+'</td><td class="l muted as">'+esc(x.as)+'</td><td'+lc+'>'+x.loss+'%</td><td>'+fms(x.avg)+'</td><td>'+fms(x.best)+'</td><td>'+fms(x.worst)+'</td></tr>';
+  });
+  h+='</table>';
+  if(!isFinite(d.med))h+='<div class="muted">Destination did not answer.</div>';
+  if(d.mix)h+='<div class="muted">Hop stats: aggregate of path '+'ABC'[d.p]+' in this '+(S===3600?'hour':'day')+'.</div>';
+ }
+ h+='<div class="muted" style="margin-top:3px">'+(PIN===g?'Pinned: ←/→ step · Esc or click to release':'Click to pin')+'</div>';
+ g.tip.innerHTML=h;g.tip.hidden=false;
+ const {L,PW,T}=g.geo,bw=PW/g.ser.pts.length,x=L+(g.hover+.5)*bw,W=g.wrap.clientWidth,tw=g.tip.offsetWidth;
+ // Narrow screens: below the graph instead of over it.
+ if(W<600){g.tip.style.left='0px';g.tip.style.top=g.h+'px';return}
+ let left=x+14;if(left+tw>W)left=x-14-tw;if(left<0)left=Math.max(0,W-tw);
+ g.tip.style.left=left+'px';g.tip.style.top=(T+4)+'px';
+}
+// On a target page the URL follows the pinned point, so it can be shared.
+function setHash(h){if(CUR&&!CUR.children&&CUR!==TREE)try{history.replaceState(null,'',h)}catch(e){}}
+function pin(g,i){PIN=g;g.hover=i;g.tip.classList.add('pin');draw(g);showTip(g);setHash('#/'+g.tg.key+'?pin='+g.R.id+','+g.ser.pts[i].t)}
+function unpin(){const g=PIN;if(!g)return;PIN=null;g.tip.classList.remove('pin');g.hover=-1;g.tip.hidden=true;draw(g);setHash('#/'+g.tg.key)}
+document.addEventListener('keydown',e=>{
+ if(!PIN)return;
+ if(e.key==='Escape')unpin();
+ else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const n=PIN.ser.pts.length;pin(PIN,Math.max(0,Math.min(n-1,PIN.hover+(e.key==='ArrowLeft'?-1:1))))}
+});
+document.addEventListener('click',e=>{if(PIN&&!e.target.closest('.g'))unpin()});
+
+// ---- Pages ------------------------------------------------------------------
+const main=document.getElementById('main');
+const link=n=>'<a href="#/'+n.key+'">'+esc(n.menu)+'</a>';
+function lossKey(){return '<div class="key"><span class="muted">loss per 20 pings</span>'+LOSSC.map((c,i)=>'<span><span class="sw" style="background:'+c+'"></span>'+LOSSL[i]+'</span>').join('')+
+ '<span class="muted" style="margin-left:8px">route</span>'+PATHC.map((c,i)=>'<span><span class="sw" style="background:'+c+'"></span>path '+'ABC'[i]+'</span>').join('')+'</div>'}
+function stats(ser){
+ const m=ser.pts.filter(d=>isFinite(d.med)).map(d=>d.med),last=ser.pts[ser.pts.length-1];
+ const avg=m.reduce((a,b)=>a+b,0)/m.length,sd=Math.sqrt(m.reduce((a,b)=>a+(b-avg)**2,0)/m.length);
+ const lp=ser.pts.map(d=>d.loss/20*100);
+ return '<div class="leg">median rtt <b>'+fms(avg)+' ms</b> avg · '+fms(Math.max(...m))+' max · '+fms(Math.min(...m))+' min · '+fms(last.med)+' now · '+fms(sd)+' sd'+
+  ' &nbsp; packet loss <b>'+(lp.reduce((a,b)=>a+b,0)/lp.length).toFixed(2)+' %</b> avg · '+Math.max(...lp).toFixed(0)+' % max · '+lp[lp.length-1].toFixed(0)+' % now</div>';
+}
+function changes(tg,since){
+ const out=[];let p=pathAt(tg,since);
+ for(let t=since+300;t<NOW;t+=300){const q=pathAt(tg,t);if(q!==p){const a=hopsFor(tg,p),b=hopsFor(tg,q);out.push({t,from:p,to:q,as:asSeq(a)!==asSeq(b),diff:diffHops(a,b)});p=q}}
+ return out.reverse();
+}
+function renderTarget(tg,pinArg){
+ main.innerHTML='<h1>'+esc(tg.menu)+'</h1><div class="meta muted">'+esc(tg.host)+' · probe <b>'+tg.probe+'</b>, 20 pings every 5 min · trace <b>'+(tg.trace?'MTR':'none')+'</b></div>'+lossKey();
+ const gs={};
+ for(const R of RANGES){main.insertAdjacentHTML('beforeend','<h2>'+R.label+'</h2>');gs[R.id]=Graph(main,tg,R,190);main.insertAdjacentHTML('beforeend',stats(gs[R.id].ser))}
+ if(tg.trace){
+  const ch=changes(tg,NOW-10*86400);
+  main.insertAdjacentHTML('beforeend','<h2>Route changes, last 10 days</h2>'+(ch.length?'<table class="chg-t"><tr><th>Time</th><th>Change</th><th>Level</th><th>First difference</th></tr>'+
+   ch.slice(0,25).map(c=>'<tr><td>'+ftime(c.t,300)+'</td><td><span class="sw" style="background:'+PATHC[c.from]+'"></span>'+'ABC'[c.from]+' → <span class="sw" style="background:'+PATHC[c.to]+'"></span>'+'ABC'[c.to]+'</td><td>'+(c.as?'<b>AS path</b>':'IP only')+'</td><td>'+esc(c.diff)+'</td></tr>').join('')+'</table>':'<p class="muted">No route changes.</p>'));
+ }
+ if(pinArg){const [rid,t]=pinArg.split(','),g=gs[rid];if(g){const i=g.ser.pts.findIndex(d=>d.t===+t);if(i>=0)requestAnimationFrame(()=>{pin(g,i);g.wrap.scrollIntoView({block:'center'})})}}
+}
+function renderGroup(n){
+ main.innerHTML='<h1>'+esc(n.title||n.menu)+'</h1>'+lossKey();
+ for(const c of n.children){
+  if(c.children){main.insertAdjacentHTML('beforeend','<h2>'+link(c)+'</h2><div class="muted">'+c.children.length+' targets</div>');continue}
+  main.insertAdjacentHTML('beforeend','<div class="tgt">'+link(c)+' <span class="muted">'+esc(c.host)+'</span></div>');
+  Graph(main,c,RANGES[1],120);
+ }
+}
+function spark(cv,ser){
+ const dpr=window.devicePixelRatio||1,W=120,H=22,c=cv.getContext('2d');cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';c.scale(dpr,dpr);
+ const m=ser.pts.map(d=>d.med).filter(isFinite),lo=Math.min(...m),hi=Math.max(...m),n=ser.pts.length;
+ c.strokeStyle=css('--muted');c.lineWidth=1;c.beginPath();let up=false;
+ ser.pts.forEach((d,i)=>{const x=i/n*W,y=2+(H-6)*(1-(d.med-lo)/((hi-lo)||1));if(!isFinite(d.med)){up=false;return}up?c.lineTo(x,y):c.moveTo(x,y);up=true});c.stroke();
+ ser.pts.forEach((d,i)=>{if(d.loss>0){c.fillStyle=LOSSC[lossIdx(d.loss)];c.fillRect(i/n*W,H-3,Math.max(W/n,1),3)}});
+}
+function renderTop(){
+ main.innerHTML='<h1>'+esc(TREE.title)+'</h1><div class="meta muted">'+esc(TREE.remark)+' '+LEAVES.length+' targets, last 30 hours.</div>';
+ let h='<table class="st"><tr><th class="l">Target</th><th>Median</th><th>Loss</th><th class="l opt">30 h</th><th class="opt">Path</th><th>Route changes 24 h</th></tr>',grp=null;
+ for(const tg of LEAVES){
+  if(tg.parent!==grp){grp=tg.parent;h+='<tr class="grp"><td colspan="6">'+link(grp)+'</td></tr>'}
+  const ser=series(tg,RANGES[1]),last=ser.pts[ser.pts.length-1],c24=tg.trace?ser.pts.slice(-288).filter((d,i,a)=>i&&d.p!==a[i-1].p).length:'';
+  h+='<tr><td class="l">'+link(tg)+'</td><td>'+fms(last.med)+' ms</td><td>'+(last.loss?'<span class="sw" style="background:'+LOSSC[lossIdx(last.loss)]+'"></span>':'')+(last.loss/20*100).toFixed(0)+' %</td><td class="l opt"><canvas data-k="'+tg.key+'"></canvas></td><td class="opt">'+
+   (tg.trace?'<span class="sw" style="background:'+PATHC[last.p]+'"></span>'+'ABC'[last.p]:'—')+'</td><td>'+(c24===''?'—':c24?'<b>'+c24+'</b>':'0')+'</td></tr>';
+ }
+ main.innerHTML+=h+'</table>';
+ main.querySelectorAll('canvas[data-k]').forEach(cv=>spark(cv,series(BYKEY[cv.dataset.k],RANGES[1])));
+}
+function renderNav(cur){
+ const open=new Set();for(let n=cur;n;n=n.parent)open.add(n);
+ const ul=n=>'<ul>'+n.children.map(c=>'<li><a href="#/'+c.key+'"'+(c===cur?' class="cur"':'')+'>'+esc(c.menu)+'</a>'+(c.children&&open.has(c)?ul(c):'')+'</li>').join('')+'</ul>';
+ document.getElementById('nav').innerHTML=ul(TREE);
+ const cr=[];for(let n=cur;n&&n!==TREE;n=n.parent)cr.unshift(n===cur?'<span>'+esc(n.menu)+'</span>':link(n));
+ document.getElementById('crumbs').innerHTML=cr.map(x=>'<span class="muted">›</span> '+x).join(' ');
+}
+function route(){
+ PIN=null;
+ const [path,q]=decodeURIComponent(location.hash.replace(/^#\/?/,'')).split('?'),n=BYKEY[path]||TREE;CUR=n;
+ renderNav(n);document.title=(n===TREE?'':n.menu+' – ')+'SmokeMTR';
+ if(n===TREE)renderTop();else if(n.children)renderGroup(n);else renderTarget(n,q&&q.startsWith('pin=')?q.slice(4):null);
+ main.insertAdjacentHTML('beforeend','<footer class="muted">Mock with generated data: one HTML file, no external requests. Hover a graph for the trace at that step; click to pin (the URL then links to it), ←/→ to step, Esc to release.</footer>');
+}
+window.addEventListener('hashchange',route);
+route();
+</script>
+</body>
+</html>

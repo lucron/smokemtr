@@ -1,0 +1,18 @@
+{{define "main"}}{{with .Status}}
+<h1>{{.Title}}</h1>
+<div class="meta muted">{{with .Remark}}{{.}} {{end}}{{.Count}} targets; median and loss of the latest step, last 30 hours, route changes in the last 24 hours.</div>
+{{template "losskey"}}
+<table class="st">
+<tr><th class="l">Target</th><th>Median</th><th>Loss</th><th class="l opt sp">30 h</th><th class="l opt">Route</th><th>Changes 24 h</th></tr>
+{{range .Groups}}<tr class="grp"><td colspan="6"><a href="{{.URL}}">{{.Title}}</a></td></tr>
+{{range .Rows}}<tr><td class="l"><a href="{{.URL}}">{{.Menu}}</a></td>
+{{if .Unsupported}}<td colspan="5" class="l muted">probe type not measured yet</td>
+{{else if .Err}}<td colspan="5" class="l muted">data could not be read</td>
+{{else}}<td>{{if .Current}}{{if .Median}}{{.Median}} ms{{else}}—{{end}}{{else}}<span class="muted" title="no run in the latest two steps">stale</span>{{end}}</td>
+<td>{{if .Current}}{{if .LossPct}}<span class="sw {{.LossClass}}"></span>{{end}}{{.LossPct}} %{{end}}</td>
+<td class="l opt">{{if or .Spark.Line .Spark.Lost}}<svg class="spark" viewBox="0 0 72 20" preserveAspectRatio="none" aria-hidden="true">{{with .Spark.Line}}<path d="{{.}}"/>{{end}}{{with .Spark.Lost}}<path class="lost" d="{{.}}"/>{{end}}</svg>{{end}}</td>
+<td class="l opt">{{if .Traced}}{{if .Route.Letter}}{{template "routeref" .Route}} <span class="muted">{{.ASPath}}</span>{{else}}—{{end}}{{else}}<span class="muted">no trace</span>{{end}}</td>
+<td>{{if .Traced}}{{if .Changes}}<b>{{.Changes}}</b>{{if .ASChanges}} <span class="muted">({{.ASChanges}} AS)</span>{{end}}{{else}}0{{end}}{{else}}—{{end}}</td>
+{{end}}</tr>
+{{end}}{{end}}</table>
+{{end}}{{end}}

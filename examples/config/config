@@ -1,0 +1,78 @@
+# Example config for SmokeMTR: SmokePing's format plus the "trace" setting and
+# the MTR probe. Check it with "smokemtr check-config"; changes apply on restart.
+# Reference: docs/design.md, "Config".
+
+*** Database ***
+
+# One measurement per target every 300 s, with 20 pings each.
+step  = 300
+pings = 20
+
+*** Probes ***
+
+# Built-in pinger over IPv4 and IPv6.
++ FPing
+
++ FPing6
+
+# Traces with mtr: rounds per trace and longest route.
++ MTR
+cycles  = 10
+maxhops = 30
+
+*** Targets ***
+
+# Defaults, inherited by all targets below.
+probe = FPing
+trace = MTR
+
+menu   = Top
+title  = Network latency
+remark = Latency, packet loss and routes from this host.
+
+# The name after + is part of the target's key in the database: renaming it
+# starts a new history. "menu" and "title" can change freely.
++ Websites
+menu  = Websites
+title = Websites
+
+++ Wikipedia
+menu  = Wikipedia
+title = wikipedia.org
+host  = wikipedia.org
+
+++ GitHub
+menu  = GitHub
+title = github.com
+host  = github.com
+
++ DNS
+menu  = DNS servers
+title = Public DNS servers
+
+++ Quad9
+menu  = Quad9
+title = Quad9 (9.9.9.9)
+host  = 9.9.9.9
+
+++ Cloudflare
+menu  = Cloudflare
+title = Cloudflare (1.1.1.1)
+host  = 1.1.1.1
+
+# The same host over IPv4 and IPv6 needs two targets. Remove this group if the
+# container has no IPv6.
++ IPv6
+menu  = IPv4 and IPv6
+title = IPv4 and IPv6 compared
+
+++ Heise4
+menu  = heise.de (IPv4)
+title = heise.de over IPv4
+host  = heise.de
+
+++ Heise6
+menu  = heise.de (IPv6)
+title = heise.de over IPv6
+probe = FPing6
+host  = heise.de

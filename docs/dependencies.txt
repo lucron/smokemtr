@@ -1,0 +1,14 @@
+# Allowed Go modules, one extended regular expression per line; the whole module
+# path must match. Adding a line needs a reason in the commit body and a row in
+# the dependency table of docs/design.md (see AGENTS.md, "Principles").
+golang\.org/x/(net|sys)
+modernc\.org/.+
+github\.com/miekg/dns
+# Indirect, linked through modernc.org/sqlite and modernc.org/libc.
+github\.com/dustin/go-humanize
+github\.com/google/uuid
+github\.com/remyoudompheng/bigfft
+# Already in go.mod: modernc.org/libc uses these for terminal and strftime
+# support on macOS; Linux builds do not link them.
+github\.com/mattn/go-isatty
+github\.com/ncruces/go-strftime

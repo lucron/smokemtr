@@ -1,0 +1,71 @@
+/* Colours as tokens; the dark scheme follows the system setting unless
+   theme.js set data-theme on <html>. graph.js reads --fg, --muted, --line,
+   --smoke and --grid for the canvas. */
+:root{color-scheme:light;--bg:#fff;--fg:#1b1b1b;--muted:#6b6b6b;--line:#dcdcdc;--panel:#f5f5f2;--link:#0b57d0;--smoke:0,0,0;--grid:rgba(0,0,0,.07);--tip:#fff;--demo:#8a5a00;--demo-bg:#fff1bf;--hl:#fff1bf}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--hl:#433a1c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--hl:#433a1c}
+/* A chosen light scheme must stay light: "only" keeps Chrome's automatic dark
+   mode for web contents from darkening it. */
+:root[data-theme=light]{color-scheme:only light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--link);text-decoration:none}
+a:hover{text-decoration:underline}
+header{display:flex;gap:14px;align-items:baseline;padding:9px 16px;border-bottom:1px solid var(--line)}
+header .brand{font-weight:700;font-size:16px;color:var(--fg)}
+header .sp{flex:1}
+header .theme{align-self:center;font:inherit;font-size:15px;line-height:1;color:var(--muted);background:none;border:1px solid var(--line);border-radius:4px;padding:3px 7px;cursor:pointer}
+header .theme:hover{color:var(--fg)}
+.crumbs a,.crumbs span{margin-right:4px}
+.demo{white-space:nowrap;font-size:12px;font-weight:600;color:var(--demo);background:var(--demo-bg);border-radius:3px;padding:1px 6px}
+.muted{color:var(--muted)}
+.wrap{display:flex;align-items:flex-start}
+nav{width:210px;flex:none;padding:10px 10px 24px 16px;font-size:13px;border-right:1px solid var(--line);background:var(--panel);min-height:calc(100vh - 41px)}
+nav ul{list-style:none;margin:0;padding-left:12px}
+nav>ul{padding-left:0}
+nav li{margin:1px 0}
+nav a.cur{font-weight:650;color:var(--fg)}
+main{flex:1;min-width:0;padding:10px 16px 40px;max-width:1120px}
+h1{font-size:19px;margin:6px 0 2px}
+h2{font-size:14px;margin:18px 0 0;font-weight:600}
+.meta{font-size:12.5px;margin-bottom:6px}
+.key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:6px 0 2px;align-items:center}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:3px}
+/* SmokePing's loss colours; graph.js has the same list. */
+.l0{background:#26ff00}.l1{background:#00b8ff}.l2{background:#0059ff}.l3{background:#5e00ff}.l4{background:#7e00ff}.l5{background:#dd00ff}.l6{background:#ff0000}
+.g{position:relative;margin:4px 0 0}
+.g canvas{display:block;width:100%;cursor:crosshair}
+.g .err{font-size:12px;padding:6px 0}
+.leg{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-height:1.45em}
+.leg b{color:var(--fg);font-weight:600}
+.leg .loss{margin-left:10px}
+.tip{position:absolute;z-index:5;background:var(--tip);border:1px solid var(--line);border-radius:4px;box-shadow:0 3px 12px rgba(0,0,0,.18);padding:7px 9px;font-size:12px;pointer-events:none;max-width:calc(100vw - 24px);overflow-x:auto;white-space:nowrap}
+.tip.pin{pointer-events:auto;border-color:var(--fg)}
+.tip .th{font-weight:600;margin-bottom:2px}
+.tip .hint{margin-top:3px}
+.hops{border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:5px}
+.hops th{font-weight:600;text-align:right;color:var(--muted);padding:1px 6px;border-bottom:1px solid var(--line)}
+.hops td{padding:1px 6px;text-align:right}
+.hops .l{text-align:left}
+.hops tr.chg td{background:var(--hl)}
+.hops .rl{color:var(--muted);font-style:italic}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.tgt{margin:14px 0 4px}
+.st{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin-top:6px}
+.st td,.st th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.st th{color:var(--muted);font-weight:600}
+.st .l{text-align:left}
+.st tr.grp td{background:var(--panel);font-weight:600;text-align:left}
+.spark{display:block;width:100%;min-width:150px;max-width:420px;height:22px}
+.st .sp{width:40%}
+.spark path{fill:none;stroke:var(--fg);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.spark path.lost{stroke:#ff0000}
+.rkey b{font-weight:600;margin-right:2px}
+/* Route colours by AS path letter; graph.js has the same list. */
+.r0{background:#4c78a8}.r1{background:#f58518}.r2{background:#54a24b}.r3{background:#b279a2}.r4{background:#9d755d}.r5{background:#72b7b2}.rx{background:#9a9a9a}
+.chg{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin-top:4px}
+.chg td,.chg th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.chg th{color:var(--muted);font-weight:600}
+.chg td.t{white-space:nowrap}
+footer{font-size:12px;margin-top:28px}
+@media (max-width:760px){.wrap{display:block}nav{width:auto;min-height:0;border-right:0;border-bottom:1px solid var(--line)}nav>ul{columns:2}main{padding:8px 12px 32px}.st td.l{white-space:normal;overflow-wrap:anywhere}.chg td:last-child{overflow-wrap:anywhere}.tip{right:0}.st .opt{display:none}.hops .as,.hops .mono{display:none}.hops td.l{white-space:normal;overflow-wrap:anywhere}}

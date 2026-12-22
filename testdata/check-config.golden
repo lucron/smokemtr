@@ -1,0 +1,91 @@
+/  Top
+  ISP  ISP routers
+    ISP/gateway  198.51.100.10  FPing  pings 20  step 300  trace unset
+    ISP/core1  198.51.100.82  FPing  pings 20  step 300  trace unset
+    ISP/core2  198.51.100.95  FPing  pings 20  step 300  trace unset
+    ISP/decix  198.51.100.105  FPing  pings 20  step 300  trace unset
+    ISP/pop1  198.51.100.177  FPing  pings 20  step 300  trace unset
+    ISP/voip  198.51.100.30  FPing  pings 20  step 300  trace unset
+  InternetSites  Internet Sites
+    InternetSites/Facebook  facebook.com  FPing  pings 20  step 300  trace unset
+    InternetSites/Youtube  youtube.com  FPing  pings 20  step 300  trace unset
+    InternetSites/Google  google.de  FPing  pings 20  step 300  trace unset
+    InternetSites/Twitter  twitter.com  FPing  pings 20  step 300  trace unset
+    InternetSites/Reddit  reddit.com  FPing  pings 20  step 300  trace unset
+    InternetSites/twitch  twitch.tv  FPing  pings 20  step 300  trace unset
+  AWS  AWS
+    AWS/us-east-1  s3-external-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/us-west-2  s3-us-west-2.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/us-west-1  s3-us-west-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/eu-west-1  s3-eu-west-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/eu-central-1  s3-eu-central-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/ap-southeast-1  s3-ap-southeast-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/ap-northeast-1  s3-ap-northeast-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/ap-southeast-2  s3-ap-southeast-2.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/ap-northeast-2  s3-ap-northeast-2.amazonaws.com  FPing  pings 20  step 300  trace unset
+    AWS/sa-east-1  s3-sa-east-1.amazonaws.com  FPing  pings 20  step 300  trace unset
+  Europe  Europe
+    Europe/Germany  Germany
+      Europe/Germany/Heise  heise.de  FPing  pings 20  step 300  trace unset
+      Europe/Germany/Hetzner  hetzner.de  FPing  pings 20  step 300  trace unset
+      Europe/Germany/Golem  golem.de  FPing  pings 20  step 300  trace unset
+  CDN  CDNs
+    CDN/Cloudflare  www.cloudflare.com  FPing  pings 20  step 300  trace unset
+    CDN/Akamai  www.akamai.com  FPing  pings 20  step 300  trace unset
+    CDN/Fastly  www.fastly.com  FPing  pings 20  step 300  trace unset
+    CDN/CloudFront  d1.awsstatic.com  FPing  pings 20  step 300  trace unset
+    CDN/GoogleCDN  www.gstatic.com  FPing  pings 20  step 300  trace unset
+    CDN/AzureCDN  ajax.aspnetcdn.com  FPing  pings 20  step 300  trace unset
+    CDN/Bunny  bunny.net  FPing  pings 20  step 300  trace unset
+    CDN/Gcore  gcore.com  FPing  pings 20  step 300  trace unset
+  Content  Content providers
+    Content/Netflix  www.netflix.com  FPing  pings 20  step 300  trace unset
+    Content/Spotify  www.spotify.com  FPing  pings 20  step 300  trace unset
+    Content/Wikipedia  wikipedia.org  FPing  pings 20  step 300  trace unset
+    Content/Apple  www.apple.com  FPing  pings 20  step 300  trace unset
+    Content/Microsoft  www.microsoft.com  FPing  pings 20  step 300  trace unset
+    Content/GitHub  github.com  FPing  pings 20  step 300  trace unset
+    Content/Steam  store.steampowered.com  FPing  pings 20  step 300  trace unset
+    Content/Amazon  www.amazon.de  FPing  pings 20  step 300  trace unset
+    Content/ARD  www.ardmediathek.de  FPing  pings 20  step 300  trace unset
+    Content/Telekom  www.telekom.de  FPing  pings 20  step 300  trace unset
+  Infrastructure  Internet infrastructure
+    Infrastructure/RootA  a.root-servers.net  FPing  pings 20  step 300  trace unset
+    Infrastructure/RootF  f.root-servers.net  FPing  pings 20  step 300  trace unset
+    Infrastructure/RootK  k.root-servers.net  FPing  pings 20  step 300  trace unset
+    Infrastructure/RootL  l.root-servers.net  FPing  pings 20  step 300  trace unset
+    Infrastructure/DE-CIX  de-cix.net  FPing  pings 20  step 300  trace unset
+    Infrastructure/RIPE  www.ripe.net  FPing  pings 20  step 300  trace unset
+    Infrastructure/GoogleTime  time.google.com  FPing  pings 20  step 300  trace unset
+  World  Around the world
+    World/Falkenstein  fsn1-speed.hetzner.com  FPing  pings 20  step 300  trace unset
+    World/Roubaix  proof.ovh.net  FPing  pings 20  step 300  trace unset
+    World/Stockholm  speedtest.tele2.net  FPing  pings 20  step 300  trace unset
+    World/Helsinki  hel1-speed.hetzner.com  FPing  pings 20  step 300  trace unset
+    World/Ashburn  ash-speed.hetzner.com  FPing  pings 20  step 300  trace unset
+    World/InternetArchive  archive.org  FPing  pings 20  step 300  trace unset
+    World/Hillsboro  hil-speed.hetzner.com  FPing  pings 20  step 300  trace unset
+    World/Singapore  sin-speed.hetzner.com  FPing  pings 20  step 300  trace unset
+    World/SouthAfrica  www.gov.za  FPing  pings 20  step 300  trace unset
+  DNS  DNS
+    DNS/GoogleDNS1  8.8.8.8  FPing  pings 20  step 300  trace unset
+    DNS/GoogleDNS2  8.8.4.4  FPing  pings 20  step 300  trace unset
+    DNS/OpenDNS1  208.67.222.222  FPing  pings 20  step 300  trace unset
+    DNS/OpenDNS2  208.67.220.220  FPing  pings 20  step 300  trace unset
+    DNS/CloudflareDNS1  1.1.1.1  FPing  pings 20  step 300  trace unset
+    DNS/CloudflareDNS2  1.0.0.1  FPing  pings 20  step 300  trace unset
+    DNS/L3-1  4.2.2.1  FPing  pings 20  step 300  trace unset
+    DNS/L3-2  4.2.2.2  FPing  pings 20  step 300  trace unset
+    DNS/Quad9  9.9.9.9  FPing  pings 20  step 300  trace unset
+    DNS/ISP  198.51.100.53  FPing  pings 20  step 300  trace unset
+  DNSProbes  DNS Probes
+    DNSProbes/GoogleDNS1  8.8.8.8  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/GoogleDNS2  8.8.4.4  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/OpenDNS1  208.67.222.222  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/OpenDNS2  208.67.220.220  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/CloudflareDNS1  1.1.1.1  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/CloudflareDNS2  1.0.0.1  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/L3-1  4.2.2.1  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/L3-2  4.2.2.2  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/Quad9  9.9.9.9  DNS  pings 5  step 300  trace unset  unsupported
+    DNSProbes/ISP  198.51.100.53  DNS  pings 5  step 300  trace unset  unsupported

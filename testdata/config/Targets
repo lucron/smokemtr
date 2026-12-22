@@ -1,0 +1,461 @@
+*** Targets ***
+
+probe = FPing
+
+menu = Top
+title = Network Latency Grapher
+remark = Welcome to the SmokePing website of Example Network. \
+         Here you will learn all about the latency of our network.
++ ISP
+
+menu = ISP routers
+title = ISP routers
+
+++ gateway
+
+menu = gateway
+title = gateway
+host = 198.51.100.10
+
+++ core1
+
+menu = core1.isp.example
+title = core1.isp.example
+host = 198.51.100.82
+
+++ core2
+
+menu = core2.isp.example
+title = core2.isp.example
+host = 198.51.100.95
+
+++ decix
+
+menu = DE-CIX router
+title = ffm1.isp.example
+host = 198.51.100.105
+
+++ pop1
+
+menu = pop1
+title = pop1
+host = 198.51.100.177
+
+++ voip
+
+menu = voip
+title = voip
+host = 198.51.100.30
+
++ InternetSites
+
+menu = Internet Sites
+title = Internet Sites
+
+++ Facebook
+menu = Facebook
+title = Facebook
+host = facebook.com
+
+++ Youtube
+menu = YouTube
+title = YouTube
+host = youtube.com
+
+++ Google
+menu = Google
+title = google.de
+host = google.de
+
+++ Twitter
+menu = Twitter
+title = Twitter
+host = twitter.com
+
+++ Reddit
+menu = Reddit
+title = Reddit
+host = reddit.com
+
+++ twitch
+menu = twitch.tv
+title = Twitch
+host = twitch.tv
+
++ AWS
+menu = AWS 
+title = AWS
+
+++ us-east-1
+menu = us-east-1
+title = us-east-1
+host = s3-external-1.amazonaws.com
+
+++ us-west-2
+menu = us-west-2
+title = us-west-2
+host = s3-us-west-2.amazonaws.com
+
+++ us-west-1
+menu = us-west-1
+title = us-west-1
+host = s3-us-west-1.amazonaws.com
+
+++ eu-west-1
+menu = eu-west-1
+title = eu-west-1
+host = s3-eu-west-1.amazonaws.com
+
+++ eu-central-1
+menu = eu-central-1
+title = eu-central-1
+host = s3-eu-central-1.amazonaws.com
+
+++ ap-southeast-1
+menu = ap-southeast-1
+title = ap-southeast-1
+host = s3-ap-southeast-1.amazonaws.com
+
+++ ap-northeast-1
+menu = ap-northeast-1
+title = ap-northeast-1
+host = s3-ap-northeast-1.amazonaws.com
+
+++ ap-southeast-2
+menu = ap-southeast-2
+title = ap-southeast-2
+host = s3-ap-southeast-2.amazonaws.com
+
+++ ap-northeast-2
+menu = ap-northeast-2
+title = ap-northeast-2
+host = s3-ap-northeast-2.amazonaws.com
+
+++ sa-east-1
+menu = sa-east-1
+title = sa-east-1
+host = s3-sa-east-1.amazonaws.com
+
++ Europe
+
+menu = Europe
+title = European Connectivity
+
+++ Germany
+
+menu = Germany
+title = Germany
+
++++ Heise
+
+menu = Heise
+title = Heise
+host = heise.de
+
++++ Hetzner
+
+menu = Hetzner
+title = Hetzner
+host = hetzner.de
+
++++ Golem
+
+menu = Golem
+title = Golem
+host = golem.de
+
+
++ CDN
+menu = CDNs
+title = CDNs
+
+++ Cloudflare
+menu = Cloudflare
+title = Cloudflare (www.cloudflare.com)
+host = www.cloudflare.com
+
+++ Akamai
+menu = Akamai
+title = Akamai (www.akamai.com)
+host = www.akamai.com
+
+++ Fastly
+menu = Fastly
+title = Fastly (www.fastly.com)
+host = www.fastly.com
+
+++ CloudFront
+menu = Amazon CloudFront
+title = Amazon CloudFront (d1.awsstatic.com)
+host = d1.awsstatic.com
+
+++ GoogleCDN
+menu = Google
+title = Google static content (www.gstatic.com)
+host = www.gstatic.com
+
+++ AzureCDN
+menu = Azure CDN
+title = Microsoft Azure CDN (ajax.aspnetcdn.com)
+host = ajax.aspnetcdn.com
+
+++ Bunny
+menu = Bunny CDN
+title = Bunny CDN (bunny.net)
+host = bunny.net
+
+++ Gcore
+menu = Gcore
+title = Gcore (gcore.com)
+host = gcore.com
+
++ Content
+menu = Content providers
+title = Content providers
+
+++ Netflix
+menu = Netflix
+title = Netflix (www.netflix.com)
+host = www.netflix.com
+
+++ Spotify
+menu = Spotify
+title = Spotify (www.spotify.com)
+host = www.spotify.com
+
+++ Wikipedia
+menu = Wikipedia
+title = Wikipedia (wikipedia.org)
+host = wikipedia.org
+
+++ Apple
+menu = Apple
+title = Apple (www.apple.com)
+host = www.apple.com
+
+++ Microsoft
+menu = Microsoft
+title = Microsoft (www.microsoft.com)
+host = www.microsoft.com
+
+++ GitHub
+menu = GitHub
+title = GitHub (github.com)
+host = github.com
+
+++ Steam
+menu = Steam
+title = Steam store (store.steampowered.com)
+host = store.steampowered.com
+
+++ Amazon
+menu = Amazon.de
+title = Amazon.de (www.amazon.de)
+host = www.amazon.de
+
+++ ARD
+menu = ARD Mediathek
+title = ARD Mediathek (www.ardmediathek.de)
+host = www.ardmediathek.de
+
+++ Telekom
+menu = Telekom
+title = Deutsche Telekom (www.telekom.de)
+host = www.telekom.de
+
++ Infrastructure
+menu = Internet infrastructure
+title = Internet infrastructure
+
+++ RootA
+menu = Root server A
+title = Root server A, Verisign (a.root-servers.net)
+host = a.root-servers.net
+
+++ RootF
+menu = Root server F
+title = Root server F, ISC (f.root-servers.net)
+host = f.root-servers.net
+
+++ RootK
+menu = Root server K
+title = Root server K, RIPE NCC (k.root-servers.net)
+host = k.root-servers.net
+
+++ RootL
+menu = Root server L
+title = Root server L, ICANN (l.root-servers.net)
+host = l.root-servers.net
+
+++ DE-CIX
+menu = DE-CIX
+title = DE-CIX Frankfurt (de-cix.net)
+host = de-cix.net
+
+++ RIPE
+menu = RIPE NCC
+title = RIPE NCC Amsterdam (www.ripe.net)
+host = www.ripe.net
+
+++ GoogleTime
+menu = Google NTP
+title = Google public NTP (time.google.com)
+host = time.google.com
+
++ World
+menu = Around the world
+title = Around the world
+
+++ Falkenstein
+menu = Hetzner Falkenstein
+title = Hetzner Falkenstein, DE (fsn1-speed.hetzner.com)
+host = fsn1-speed.hetzner.com
+
+++ Roubaix
+menu = OVH Roubaix
+title = OVH Roubaix, FR (proof.ovh.net)
+host = proof.ovh.net
+
+++ Stockholm
+menu = Tele2 Sweden
+title = Tele2 speedtest, SE (speedtest.tele2.net)
+host = speedtest.tele2.net
+
+++ Helsinki
+menu = Hetzner Helsinki
+title = Hetzner Helsinki, FI (hel1-speed.hetzner.com)
+host = hel1-speed.hetzner.com
+
+++ Ashburn
+menu = Hetzner Ashburn
+title = Hetzner Ashburn, US East (ash-speed.hetzner.com)
+host = ash-speed.hetzner.com
+
+++ InternetArchive
+menu = Internet Archive
+title = Internet Archive, San Francisco (archive.org)
+host = archive.org
+
+++ Hillsboro
+menu = Hetzner Hillsboro
+title = Hetzner Hillsboro, US West (hil-speed.hetzner.com)
+host = hil-speed.hetzner.com
+
+++ Singapore
+menu = Hetzner Singapore
+title = Hetzner Singapore (sin-speed.hetzner.com)
+host = sin-speed.hetzner.com
+
+++ SouthAfrica
+menu = South Africa
+title = South African government (www.gov.za)
+host = www.gov.za
+
++ DNS
+menu = DNS
+title = DNS
+
+++ GoogleDNS1
+menu = Google DNS 1
+title = Google DNS 8.8.8.8
+host = 8.8.8.8
+
+++ GoogleDNS2
+menu = Google DNS 2
+title = Google DNS 8.8.4.4
+host = 8.8.4.4
+
+++ OpenDNS1
+menu = OpenDNS1
+title = OpenDNS1
+host = 208.67.222.222
+
+++ OpenDNS2
+menu = OpenDNS2
+title = OpenDNS2
+host = 208.67.220.220
+
+++ CloudflareDNS1
+menu = Cloudflare DNS 1
+title = Cloudflare DNS 1.1.1.1
+host = 1.1.1.1
+
+++ CloudflareDNS2
+menu = Cloudflare DNS 2
+title = Cloudflare DNS 1.0.0.1
+host = 1.0.0.1
+
+++ L3-1
+menu = Level3 DNS 1
+title = Level3 DNS 4.2.2.1
+host = 4.2.2.1
+
+++ L3-2
+menu = Level3 DNS 2
+title = Level3 DNS 4.2.2.2
+host = 4.2.2.2
+
+++ Quad9
+menu = Quad9
+title = Quad9 DNS 9.9.9.9
+host = 9.9.9.9
+
+++ ISP
+menu = ISP
+title = ISP DNS 198.51.100.53
+host = 198.51.100.53
+
++ DNSProbes
+menu = DNS Probes
+title = DNS Probes
+probe = DNS
+
+++ GoogleDNS1
+menu = Google DNS 1
+title = Google DNS 8.8.8.8
+host = 8.8.8.8
+
+++ GoogleDNS2
+menu = Google DNS 2
+title = Google DNS 8.8.4.4
+host = 8.8.4.4
+
+++ OpenDNS1
+menu = OpenDNS1
+title = OpenDNS1
+host = 208.67.222.222
+
+++ OpenDNS2
+menu = OpenDNS2
+title = OpenDNS2
+host = 208.67.220.220
+
+++ CloudflareDNS1
+menu = Cloudflare DNS 1
+title = Cloudflare DNS 1.1.1.1
+host = 1.1.1.1
+
+++ CloudflareDNS2
+menu = Cloudflare DNS 2
+title = Cloudflare DNS 1.0.0.1
+host = 1.0.0.1
+
+++ L3-1
+menu = Level3 DNS 1
+title = Level3 DNS 4.2.2.1
+host = 4.2.2.1
+
+++ L3-2
+menu = Level3 DNS 2
+title = Level3 DNS 4.2.2.2
+host = 4.2.2.2
+
+++ Quad9
+menu = Quad9
+title = Quad9 DNS 9.9.9.9
+host = 9.9.9.9
+
+++ ISP
+menu = ISP
+title = ISP DNS 198.51.100.53
+host = 198.51.100.53

@@ -1,0 +1,110 @@
+{
+    "report": {
+        "mtr": {
+            "src": "040550504b38",
+            "dst": "heise.de",
+            "tos": 0,
+            "tests": 3,
+            "psize": "64",
+            "bitpattern": "0x00"
+        },
+        "hubs": [
+            {
+                "count": 1,
+                "host": "wpad.lan (2001:db8:257:d101::1)",
+                "ASN": "AS64500",
+                "Loss%": 0.0,
+                "Snt": 3,
+                "Last": 0.742,
+                "Avg": 0.749,
+                "Best": 0.736,
+                "Wrst": 0.77,
+                "StDev": 0.018
+            },
+            {
+                "count": 2,
+                "host": "???",
+                "ASN": "AS???",
+                "Loss%": 100.0,
+                "Snt": 3,
+                "Last": 0.0,
+                "Avg": 0.0,
+                "Best": 0.0,
+                "Wrst": 0.0,
+                "StDev": 0.0
+            },
+            {
+                "count": 3,
+                "host": "core3.isp.example (2001:db8:0:4::c)",
+                "ASN": "AS64500",
+                "Loss%": 0.0,
+                "Snt": 3,
+                "Last": 6.042,
+                "Avg": 6.083,
+                "Best": 5.907,
+                "Wrst": 6.302,
+                "StDev": 0.2
+            },
+            {
+                "count": 4,
+                "host": "core1.isp.example (2001:db8:0:4::4)",
+                "ASN": "AS64500",
+                "Loss%": 33.333,
+                "Snt": 3,
+                "Last": 5.962,
+                "Avg": 6.074,
+                "Best": 5.962,
+                "Wrst": 6.187,
+                "StDev": 0.158
+            },
+            {
+                "count": 5,
+                "host": "ipv6.de-cix.fra.de.as12306.plusline.net (2001:7f8::3012:0:1)",
+                "ASN": "AS???",
+                "Loss%": 66.666,
+                "Snt": 3,
+                "Last": 10.827,
+                "Avg": 10.827,
+                "Best": 10.827,
+                "Wrst": 10.827,
+                "StDev": 0.0
+            },
+            {
+                "count": 6,
+                "host": "2a02:2e0:12:20::115 (2a02:2e0:12:20::115)",
+                "ASN": "AS12306",
+                "Loss%": 66.666,
+                "Snt": 3,
+                "Last": 10.538,
+                "Avg": 10.538,
+                "Best": 10.538,
+                "Wrst": 10.538,
+                "StDev": 0.0
+            },
+            {
+                "count": 7,
+                "host": "2a02:2e0:3fe:0:c::1 (2a02:2e0:3fe:0:c::1)",
+                "ASN": "AS12306",
+                "Loss%": 0.0,
+                "Snt": 3,
+                "Last": 10.501,
+                "Avg": 11.025,
+                "Best": 10.501,
+                "Wrst": 11.95,
+                "StDev": 0.802
+            },
+            {
+                "count": 8,
+                "host": "redirector.heise.de (2a02:2e0:3fe:1001:302::)",
+                "ASN": "AS12306",
+                "Loss%": 0.0,
+                "Snt": 3,
+                "Last": 10.248,
+                "Avg": 10.492,
+                "Best": 10.248,
+                "Wrst": 10.665,
+                "StDev": 0.217
+            }
+        ]
+    }
+}

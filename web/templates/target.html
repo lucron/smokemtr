@@ -1,0 +1,27 @@
+{{define "main"}}{{$ranges := .Ranges}}{{with .Node}}
+<h1>{{.Title}}</h1>
+{{if .MultiHost}}
+<div class="meta muted">Multi-host graph ({{.Host}}): not supported yet.</div>
+{{else}}
+<div class="meta muted">{{.Host}} · probe <b>{{.Probe}}</b>, {{.Pings}} pings every {{.Every}} · trace <b>{{.Trace}}</b>{{if .Unsupported}} · this probe type is not measured yet{{end}}</div>
+{{with .Remark}}<div class="meta muted">{{.}}</div>{{end}}
+{{template "losskey"}}
+{{if ne .Trace "none"}}<div class="key rkey" data-routes="{{.Key}}"></div>{{end}}
+<noscript><p class="muted">The graphs need JavaScript.</p></noscript>
+{{$key := .Key}}{{$traced := ne .Trace "none"}}{{range $ranges}}
+<h2>{{.Label}}</h2>
+<div class="g" data-target="{{$key}}" data-range="{{.ID}}" data-h="190"{{if $traced}} data-trace{{end}}></div>
+<div class="leg"></div>
+{{end}}
+{{with .Changes}}
+<h2>Route changes, last 10 days</h2>
+{{if .Err}}<p class="muted">The route history could not be read.</p>
+{{else if .Rows}}<table class="chg">
+<tr><th>Time</th><th>Route</th><th>Level</th><th>New hops</th></tr>
+{{range .Rows}}<tr><td class="t"><time datetime="{{.TS.UTC.Format "2006-01-02T15:04:05Z"}}">{{.TS.UTC.Format "Mon 2 Jan 15:04"}} UTC</time></td><td class="t">{{template "routeref" .From}} → {{template "routeref" .To}}</td><td class="t">{{if .AS}}<b>AS path</b>{{else}}IP only{{end}}</td><td>{{.Hops}}</td></tr>
+{{end}}</table>
+{{if gt .Total (len .Rows)}}<p class="muted">The {{len .Rows}} newest of {{.Total}} changes.</p>{{end}}
+{{else}}<p class="muted">No route changes.</p>
+{{end}}{{end}}
+{{end}}
+{{end}}{{end}}

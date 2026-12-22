@@ -1,0 +1,10 @@
+*** Alerts ***
+to = noc@example.net
+from = smokeping@example.net
+
++someloss
+type = loss
+# in percent
+pattern = >0%,*12*,>0%,*12*,>0%
+comment = loss 3 times  in a row
+

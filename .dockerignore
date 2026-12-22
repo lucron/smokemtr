@@ -1,0 +1,6 @@
+.git
+mock
+docs
+*.md
+dev.local.sh
+examples

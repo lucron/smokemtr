@@ -1,0 +1,8 @@
+# Build output and local data
+/smokemtr
+/data/
+*.db
+*.db-shm
+*.db-wal
+# Settings of this machine for dev.sh
+/dev.local.sh

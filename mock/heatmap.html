@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hop heatmap mock</title>
+<!-- Proof of concept for the design's "hop heatmap" (phase 3): rows = TTL,
+     x = time, colour = latency or loss. Self-contained, generated data, no
+     external requests, like index.html. -->
+<style>
+:root{--bg:#fff;--fg:#1b1b1b;--muted:#6b6b6b;--line:#dcdcdc;--panel:#f5f5f2;--link:#0b57d0;--grid:rgba(0,0,0,.07);--tip:#fff;--demo:#8a5a00;--demo-bg:#fff1bf;--silent:#e4e4e0;--hatch:#9a9a9a;--btn:#fff;--btn-on:#1b1b1b;--btn-on-fg:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--silent:#2a2d31;--hatch:#7a7a7a;--btn:#1c1f22;--btn-on:#e4e4e4;--btn-on-fg:#15171a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+header{display:flex;gap:14px;align-items:baseline;padding:9px 16px;border-bottom:1px solid var(--line)}
+header .brand{font-weight:700;font-size:16px}header .sp{flex:1}
+.demo{white-space:nowrap;font-size:12px;font-weight:600;color:var(--demo);background:var(--demo-bg);border-radius:3px;padding:1px 6px}
+.muted{color:var(--muted)}
+main{padding:10px 16px 40px;max-width:1180px}
+h1{font-size:19px;margin:6px 0 2px}
+.meta{font-size:12.5px;margin-bottom:8px;max-width:760px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;margin:8px 0 6px;font-size:12.5px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{font:inherit;font-size:12.5px;border:0;background:var(--btn);color:var(--fg);padding:3px 10px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--btn-on);color:var(--btn-on-fg)}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin:8px 0 2px;align-items:center}
+.ramp{display:inline-block;width:120px;height:10px;border-radius:2px;vertical-align:-1px;margin:0 4px}
+.sw{display:inline-block;width:12px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+.sw.hatch{background:repeating-linear-gradient(135deg,var(--hatch) 0 1.5px,transparent 1.5px 4px)}
+.sw.silent{background:var(--silent)}
+.g{position:relative;margin:4px 0 0}
+.g canvas{display:block;width:100%;cursor:crosshair}
+.tip{position:absolute;z-index:5;background:var(--tip);border:1px solid var(--line);border-radius:4px;box-shadow:0 3px 12px rgba(0,0,0,.18);padding:7px 9px;font-size:12px;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tip .th{font-weight:600;margin-bottom:2px}
+.tip table{border-collapse:collapse;margin-top:4px}.tip td{padding:0 6px 0 0}.tip td.r{text-align:right}
+.notes{font-size:12.5px;max-width:760px}
+.notes li{margin:3px 0}
+@media (max-width:760px){main{padding:8px 12px 32px}.tip{position:static;margin-top:6px;white-space:normal;box-shadow:none}}
+</style>
+</head>
+<body>
+<header><span class="brand">SmokeMTR</span><span class="muted">hop heatmap, proof of concept</span><span class="sp"></span><span class="demo">mock data</span></header>
+<main>
+<h1 id="title"></h1>
+<div class="meta muted" id="meta"></div>
+<div class="ctl">
+  <span>Scenario <span class="seg" id="scn"></span></span>
+  <span>Range <span class="seg" id="rng"></span></span>
+  <span>Colour <span class="seg" id="mode"></span></span>
+</div>
+<div class="key" id="key"></div>
+<div class="g" id="g"><canvas id="cv" aria-label="Destination latency and per-hop heatmap"></canvas><div class="tip" id="tip" hidden></div></div>
+<h2 style="font-size:14px;margin:20px 0 4px">What to look at</h2>
+<ul class="notes muted" id="notes"></ul>
+</main>
+<script>
+'use strict';
+(function () {
+// ---- generated data ------------------------------------------------------
+const STEP = 300, NOW = Math.floor(Date.now() / 1000 / STEP) * STEP;
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// Hops: [name, address, AS, base RTT ms, rate-limit loss (fraction, max)]; null = no reply.
+const COMMON = [
+  ['gateway.lan', '192.168.0.1', 0, 0.6, 0.9],
+  ['bras1.isp.example', '198.51.100.10', 64500, 5.2, 0],
+  ['core3.isp.example', '198.51.100.81', 64500, 6.1, 0],
+  ['ffm1.isp.example', '198.51.100.105', 64500, 9.4, 0.3],
+];
+const PATH_A = COMMON.concat([
+  ['ffm-b1-link.ip.twelve99.net', '62.115.151.120', 1299, 10.1, 0],
+  null,
+  ['adm-bb3-link.ip.twelve99.net', '62.115.137.200', 1299, 15.8, 0.15],
+  ['edge1.dest.example', '203.0.113.9', 64511, 17.9, 0],
+  ['dest.example', '192.0.2.10', 64511, 18.4, 0],
+]);
+const PATH_B = COMMON.concat([
+  ['decix-ffm.as6939.net', '80.81.192.172', 6939, 10.4, 0],
+  ['core1.fra1.he.net', '184.105.65.13', 6939, 10.9, 0.2],
+  ['core1.ams1.he.net', '184.105.64.110', 6939, 16.6, 0],
+  ['peer.dest.example', '203.0.113.33', 64511, 19.2, 0],
+  ['edge1.dest.example', '203.0.113.9', 64511, 20.6, 0],
+  ['dest.example', '192.0.2.10', 64511, 21.1, 0],
+]);
+const ROUTEC = ['#4c78a8', '#f58518'];
+
+const SCENARIOS = {
+  congestion: {
+    label: 'Evening congestion',
+    title: 'dest.example: congestion in a transit network',
+    notes: [
+      'In "added latency", hops 1–4 stay pale every evening while hop 5 (Telia, AS1299) and everything behind it darken together: the extra delay starts at hop 5.',
+      'The silent hop 6 is grey: it never answers, which says nothing about the route.',
+      'The home router (hop 1) shows heavy loss that the destination does not: in "loss" it is hatched, the classic ICMP rate limiting that mtr users misread.',
+    ],
+    path: () => 0,
+    extra: (t, i, P) => { const h = (new Date(t * 1000).getHours() + new Date(t * 1000).getMinutes() / 60); const e = h >= 17 ? Math.sin((h - 17) / 7 * Math.PI) : 0; /* 17:00–24:00 */ return i >= 4 ? e * e * 22 : 0; },
+    loss: () => 0,
+  },
+  loss: {
+    label: 'Loss from hop 7',
+    title: 'dest.example: packet loss inside a transit network',
+    notes: [
+      'In "loss", two incidents show red from hop 7 to the destination: loss that continues to the end is real loss, and the first red hop is where it starts.',
+      'Hop 4 and hop 7 also lose some replies at quiet times without the destination losing any: hatched, so they do not look like an outage.',
+      '"Added latency" stays pale during the incidents: this loss comes without queueing delay.',
+    ],
+    path: () => 0,
+    extra: () => 0,
+    loss: (t, i) => { const a = NOW - 9 * 3600, b = NOW - 26 * 3600; const inA = t >= a && t < a + 50 * 60, inB = t >= b && t < b + 25 * 60; return i >= 6 && (inA || inB) ? (inA ? 0.35 : 0.6) : 0; },
+  },
+  route: {
+    label: 'Route change',
+    title: 'dest.example: route change from Telia to Hurricane Electric',
+    notes: [
+      'At the dashed line the route changes from AS1299 to AS6939 (ribbon A → B). Rows 5–10 change their routers and the destination moves from TTL 9 to TTL 10: that row is empty before the change.',
+      'Rows whose router changed are marked "+1" in the label; hover a cell for the router at that time.',
+      '"Added latency" compares each hop with its own usual value per router, so the new routers do not light up just because they are different; "RTT" shows the route is about 3 ms longer.',
+    ],
+    path: t => (t >= NOW - 11 * 3600 || (t >= NOW - 20 * 3600 && t < NOW - 19.3 * 3600)) ? 1 : 0,
+    extra: () => 0,
+    loss: () => 0,
+  },
+};
+const RANGES = {'3h': {n: 36, S: 300, label: '3 h'}, '30h': {n: 360, S: 300, label: '30 h'}, '10d': {n: 240, S: 3600, label: '10 d'}};
+const MODES = {delta: 'Added latency', rtt: 'RTT', loss: 'Loss'};
+
+// One trace: per hop {sent, recv, best, avg, worst} or {silent} for "???".
+function trace(sc, t) {
+  const r = rng(t / STEP * 2654435761), P = sc.path(t) ? PATH_B : PATH_A;
+  const destLoss = sc.loss(t, P.length - 1);
+  return {path: sc.path(t), hops: P.map((h, i) => {
+    if (!h) return {silent: true};
+    const ex = sc.extra(t, i, P), base = h[3] + ex;
+    const own = h[4] && i < P.length - 1 ? h[4] * (r() < 0.5 ? r() : r() * 0.3) : 0;
+    const l = Math.min(1, Math.max(sc.loss(t, i), own));
+    const recv = Math.round(10 * (1 - l));
+    const jit = 0.15 + base * 0.02 + ex * 0.15;
+    const s = Array.from({length: recv}, () => base + Math.abs((r() + r() + r() - 1.5) * jit * 2) + (r() < 0.05 ? r() * 8 : 0));
+    return {name: h[0], addr: h[1], asn: h[2], sent: 10, recv, avg: s.length ? s.reduce((a, b) => a + b) / s.length : NaN,
+      best: s.length ? Math.min(...s) : NaN, worst: s.length ? Math.max(...s) : NaN};
+  }), destLoss};
+}
+
+// Columns of a range: a step each, or for 10 d an hour of 12 steps (avg of
+// avgs, summed probes, the dominant path, its routers).
+function columns(sc, R) {
+  const end = Math.floor(NOW / R.S) * R.S, t0 = end - (R.n - 1) * R.S, cols = [];
+  for (let c = 0; c < R.n; c++) {
+    const t = t0 + c * R.S;
+    if (R.S === STEP) { cols.push({t, ...trace(sc, t)}); continue; }
+    const trs = []; for (let k = 0; k < R.S / STEP; k++) trs.push(trace(sc, t + k * STEP));
+    const mix = [0, 0]; trs.forEach(x => mix[x.path]++);
+    const p = mix[1] > mix[0] ? 1 : 0, same = trs.filter(x => x.path === p);
+    const hops = same[0].hops.map((h, i) => {
+      if (h.silent) return h;
+      const hs = same.map(x => x.hops[i]), recv = hs.reduce((a, x) => a + x.recv, 0), got = hs.filter(x => x.recv);
+      return {name: h.name, addr: h.addr, asn: h.asn, sent: hs.length * 10, recv,
+        avg: got.length ? got.reduce((a, x) => a + x.avg * x.recv, 0) / recv : NaN,
+        best: got.length ? Math.min(...got.map(x => x.best)) : NaN, worst: got.length ? Math.max(...got.map(x => x.worst)) : NaN};
+    });
+    cols.push({t, path: p, hops, mix});
+  }
+  return {t0, t1: end + R.S, cols};
+}
+
+// ---- colour --------------------------------------------------------------
+// Sequential ramps, one hue each (blue for latency, red for loss); in dark
+// mode the low end recedes into the dark surface. Validated as ordinal
+// ramps with the dataviz validator (light and dark).
+const RAMPS = {
+  light: {lat: ['#eef4fc', '#b7d3f6', '#5598e7', '#256abf', '#0d366b'], loss: ['#fdf0ee', '#f2a39c', '#e05a4e', '#b3261e', '#7a140f']},
+  dark: {lat: ['#1a222c', '#184f95', '#2a78d6', '#6da7ec', '#cde2fb'], loss: ['#2a1a19', '#a3261d', '#c8362b', '#ec7a70', '#f9c4be']},
+};
+const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function ramp(stops, v) {
+  v = Math.max(0, Math.min(1, v)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(v)), f = v - i, a = hex(stops[i]), b = hex(stops[i + 1]);
+  return 'rgb(' + a.map((x, k) => Math.round(x + (b[k] - x) * f)).join(',') + ')';
+}
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// ---- state and controls --------------------------------------------------
+const st = {scn: 'congestion', rng: '30h', mode: 'delta', hover: null};
+// The view can be linked: #scn=route&rng=10d&mode=loss.
+for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (k in st && k !== 'hover' && v in ({scn: SCENARIOS, rng: RANGES, mode: MODES})[k]) st[k] = v;
+function seg(id, opts, key) {
+  const box = document.getElementById(id);
+  for (const [k, label] of Object.entries(opts)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.dataset.k = k;
+    b.addEventListener('click', () => { st[key] = k; st.hover = null; history.replaceState(null, '', '#scn=' + st.scn + '&rng=' + st.rng + '&mode=' + st.mode); render(); });
+    box.append(b);
+  }
+}
+seg('scn', Object.fromEntries(Object.entries(SCENARIOS).map(([k, s]) => [k, s.label])), 'scn');
+seg('rng', Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.label])), 'rng');
+seg('mode', MODES, 'mode');
+
+const cv = document.getElementById('cv'), tip = document.getElementById('tip'), g = document.getElementById('g');
+let D = null, geo = null;
+
+function prepare() {
+  const sc = SCENARIOS[st.scn], R = RANGES[st.rng], data = columns(sc, R);
+  const rows = Math.max(...data.cols.map(c => c.hops.length));
+  // Per row: routers seen and how often, for the label; baseline avg per
+  // row and router (median over the range) for "added latency".
+  const rowInfo = Array.from({length: rows}, () => ({seen: new Map(), base: new Map()}));
+  data.cols.forEach(c => c.hops.forEach((h, i) => {
+    const k = h.silent ? '???' : h.addr, m = rowInfo[i].seen;
+    m.set(k, (m.get(k) || 0) + 1);
+    if (!h.silent && isFinite(h.avg)) { const b = rowInfo[i].base; if (!b.has(k)) b.set(k, []); b.get(k).push(h.avg); }
+  }));
+  rowInfo.forEach(ri => {
+    for (const [k, v] of ri.base) { v.sort((a, b) => a - b); ri.base.set(k, v[v.length >> 1]); }
+    ri.top = [...ri.seen].sort((a, b) => b[1] - a[1])[0][0];
+  });
+  const deltas = [], rtts = [];
+  data.cols.forEach(c => c.hops.forEach((h, i) => {
+    if (h.silent || !isFinite(h.avg)) return;
+    deltas.push(h.avg - rowInfo[i].base.get(h.addr)); rtts.push(h.avg);
+  }));
+  deltas.sort((a, b) => a - b); rtts.sort((a, b) => a - b);
+  const q = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))];
+  D = {sc, R, ...data, rows, rowInfo, dmax: Math.max(10, q(deltas, 0.995)), rmax: Math.ceil(q(rtts, 0.995) / 5) * 5};
+  // Route changes: columns whose dominant path differs from the previous one.
+  D.changes = data.cols.map((c, i) => i > 0 && c.path !== data.cols[i - 1].path);
+}
+
+function lossOf(h) { return h.sent ? 1 - h.recv / h.sent : 0; }
+// A hop's loss that a later answering hop of the same column does not show
+// is rate limiting at that router, not loss on the path: loss on the path
+// carries on to every hop behind it.
+function rateLimited(c, i) {
+  const h = c.hops[i];
+  if (h.silent) return false;
+  for (let j = i + 1; j < c.hops.length; j++) if (!c.hops[j].silent && lossOf(c.hops[j]) < lossOf(h) - 0.05) return true;
+  return false;
+}
+
+function cellValue(c, i) {
+  const h = c.hops[i];
+  if (!h) return {kind: 'none'};
+  if (h.silent) return {kind: 'silent'};
+  if (st.mode === 'loss') return rateLimited(c, i) ? {kind: 'hatch'} : {kind: 'loss', v: lossOf(h)};
+  if (!isFinite(h.avg)) return {kind: 'loss', v: 1};
+  if (st.mode === 'rtt') return {kind: 'lat', v: h.avg / D.rmax};
+  return {kind: 'lat', v: Math.max(0, h.avg - D.rowInfo[i].base.get(h.addr)) / D.dmax};
+}
+
+// ---- drawing -------------------------------------------------------------
+function rowLabel(i, narrow) {
+  const ri = D.rowInfo[i], top = ri.top, others = ri.seen.size - 1;
+  let h = null;
+  for (const c of D.cols) { const x = c.hops[i]; if (x && !x.silent && x.addr === top) { h = x; break; } }
+  let s = h ? (narrow ? h.name.split('.')[0] : h.name + (h.asn ? '  AS' + h.asn : '')) : '???';
+  return {s, more: others > 0 ? ' +' + others : ''};
+}
+
+let hatch = null;
+function hatchPattern(c) {
+  const p = document.createElement('canvas'); p.width = p.height = 6;
+  const x = p.getContext('2d'); x.strokeStyle = css('--hatch'); x.lineWidth = 1.2;
+  x.beginPath(); x.moveTo(-1, 7); x.lineTo(7, -1); x.stroke();
+  return c.createPattern(p, 'repeat');
+}
+
+function render() {
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', st[b.parentNode.id] === b.dataset.k));
+  prepare();
+  document.getElementById('title').textContent = D.sc.title;
+  document.getElementById('meta').textContent = 'Top: the destination\'s latency and the route ribbon. Below: one row per hop (TTL), one column per ' +
+    (D.R.S === STEP ? '5-minute step' : 'hour') + '. Hover a cell for the router and its numbers.';
+  document.getElementById('notes').replaceChildren(...D.sc.notes.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  legend();
+  draw();
+}
+
+function legend() {
+  const k = document.getElementById('key'), th = dark() ? 'dark' : 'light';
+  const grad = s => 'linear-gradient(90deg,' + s.join(',') + ')';
+  const items = [];
+  if (st.mode === 'loss') {
+    items.push('<span>loss per hop <span class="ramp" style="background:' + grad(RAMPS[th].loss) + '"></span>0 – 100 %</span>');
+    items.push('<span><span class="sw hatch"></span>loss that later hops do not have (ICMP rate limiting)</span>');
+  } else if (st.mode === 'rtt') {
+    items.push('<span>avg RTT <span class="ramp" style="background:' + grad(RAMPS[th].lat) + '"></span>0 – ' + D.rmax + ' ms</span>');
+  } else {
+    items.push('<span>above the hop\'s usual avg <span class="ramp" style="background:' + grad(RAMPS[th].lat) + '"></span>0 – ' + Math.round(D.dmax) + ' ms</span>');
+  }
+  items.push('<span><span class="sw silent"></span>no reply (???)</span>');
+  items.push('<span>route <span class="sw" style="background:' + ROUTEC[0] + '"></span>A AS64500 › AS1299 › AS64511' +
+    (D.cols.some(c => c.path) ? ' <span class="sw" style="background:' + ROUTEC[1] + ';margin-left:8px"></span>B AS64500 › AS6939 › AS64511' : '') + '</span>');
+  k.innerHTML = items.join('');
+}
+
+function draw() {
+  const W = g.clientWidth, narrow = W < 600, dpr = window.devicePixelRatio || 1, c = cv.getContext('2d');
+  const L = narrow ? 104 : 250, RH = narrow ? 15 : 17, GH = narrow ? 70 : 90, RIB = 7, T = 6;
+  const PW = W - L - 8, top = T + GH + RIB + 22, H = top + D.rows * RH + 4, n = D.cols.length, bw = PW / n;
+  geo = {L, RH, GH, RIB, T, PW, top, bw, n, narrow};
+  cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const th = dark() ? 'dark' : 'light', fg = css('--fg'), muted = css('--muted'), grid = css('--grid'), line = css('--line');
+  hatch = hatchPattern(c);
+  c.font = (narrow ? 10.5 : 11.5) + 'px system-ui,sans-serif';
+  const x = i => Math.round(L + i * bw), w = i => Math.max(1, x(i + 1) - x(i));
+
+  // Destination graph: best–worst band and avg line, red column on full loss.
+  const ymax = Math.ceil(Math.max(...D.cols.map(col => { const d = col.hops[col.hops.length - 1]; return isFinite(d.worst) ? d.worst : 0; })) * 1.1 / 5) * 5;
+  const y = v => T + GH - Math.min(v, ymax) / ymax * GH;
+  c.fillStyle = muted; c.textAlign = 'right'; c.textBaseline = 'middle'; c.strokeStyle = grid;
+  for (let v = ymax / 2; v <= ymax; v += ymax / 2) { const yy = Math.round(y(v)) + .5; c.beginPath(); c.moveTo(L, yy); c.lineTo(L + PW, yy); c.stroke(); c.fillText(v + ' ms', L - 6, yy); }
+  c.textAlign = 'left'; c.fillStyle = fg; c.fillText('destination', 4, T + 8);
+  D.cols.forEach((col, i) => {
+    const d = col.hops[col.hops.length - 1];
+    if (!d.recv) { c.fillStyle = 'rgba(255,0,0,.14)'; c.fillRect(x(i), T, w(i), GH); return; }
+    c.fillStyle = dark() ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)'; c.fillRect(x(i), y(d.worst), w(i), Math.max(1, y(d.best) - y(d.worst)));
+    c.fillStyle = fg; c.fillRect(x(i), y(d.avg) - 1, w(i), 2);
+  });
+  c.strokeStyle = line; c.strokeRect(L + .5, T + .5, PW, GH);
+  // Route ribbon.
+  D.cols.forEach((col, i) => {
+    if (col.mix) { const a = col.mix[0] / (col.mix[0] + col.mix[1]) * (RIB - 1); c.fillStyle = ROUTEC[0]; c.fillRect(x(i), T + GH + 1, w(i), a); c.fillStyle = ROUTEC[1]; c.fillRect(x(i), T + GH + 1 + a, w(i), RIB - 1 - a); }
+    else { c.fillStyle = ROUTEC[col.path]; c.fillRect(x(i), T + GH + 1, w(i), RIB - 1); }
+  });
+  // Time axis between graph and heatmap.
+  c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'top';
+  const ticks = [], every = D.R.S === 3600 ? 86400 : (D.R.n === 36 ? 1800 : 3 * 3600);
+  for (let t = Math.ceil(D.t0 / every) * every; t < D.t1; t += every) ticks.push(t);
+  let last = -1e9;
+  for (const t of ticks) {
+    const xx = L + (t - D.t0) / (D.t1 - D.t0) * PW, d = new Date(t * 1000);
+    const lab = D.R.S === 3600 ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const lw = c.measureText(lab).width;
+    if (xx - lw / 2 > last + 6 && xx + lw / 2 < L + PW) { c.fillText(lab, xx, T + GH + RIB + 4); last = xx + lw / 2; }
+    c.strokeStyle = grid; c.beginPath(); c.moveTo(Math.round(xx) + .5, top); c.lineTo(Math.round(xx) + .5, top + D.rows * RH); c.stroke();
+  }
+  // Heatmap rows.
+  for (let r = 0; r < D.rows; r++) {
+    const yy = top + r * RH, lab = rowLabel(r, narrow);
+    c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillStyle = muted; c.fillText(String(r + 1), narrow ? 16 : 20, yy + RH / 2);
+    c.textAlign = 'left'; c.fillStyle = fg;
+    const maxw = L - (narrow ? 22 : 28) - 6 - (lab.more ? c.measureText(lab.more).width : 0);
+    let s = lab.s; while (c.measureText(s).width > maxw && s.length > 3) s = s.slice(0, -2) + '…';
+    c.fillText(s, narrow ? 22 : 28, yy + RH / 2);
+    if (lab.more) { c.fillStyle = muted; c.fillText(lab.more, (narrow ? 22 : 28) + c.measureText(s).width, yy + RH / 2); }
+    D.cols.forEach((col, i) => {
+      const v = cellValue(col, r);
+      if (v.kind === 'none') return;
+      if (v.kind === 'silent') c.fillStyle = css('--silent');
+      else if (v.kind === 'hatch') { c.fillStyle = RAMPS[th].loss[0]; c.fillRect(x(i), yy, w(i), RH - 1); c.fillStyle = hatch; }
+      else c.fillStyle = ramp(v.kind === 'loss' ? RAMPS[th].loss : RAMPS[th].lat, v.v);
+      c.fillRect(x(i), yy, w(i), RH - 1);
+    });
+  }
+  // Route change markers through graph and heatmap.
+  D.changes.forEach((ch, i) => {
+    if (!ch) return;
+    c.strokeStyle = ROUTEC[D.cols[i].path]; c.lineWidth = 1.5; c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(x(i) + .5, T); c.lineTo(x(i) + .5, top + D.rows * RH); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
+  });
+  // Hover: column and cell outline.
+  if (st.hover) {
+    const {i, r} = st.hover;
+    c.strokeStyle = fg; c.globalAlpha = .55; c.strokeRect(x(i) + .5, T + .5, Math.max(w(i), 2), top + D.rows * RH - T); c.globalAlpha = 1;
+    if (r >= 0) { c.lineWidth = 1.5; c.strokeRect(x(i) - .5, top + r * RH - .5, Math.max(w(i), 2) + 1, RH); c.lineWidth = 1; }
+  }
+}
+
+// ---- hover ---------------------------------------------------------------
+const fms = v => !isFinite(v) ? '—' : v < 100 ? v.toFixed(1) : String(Math.round(v));
+function when(t) {
+  const d = new Date(t * 1000), p = n => String(n).padStart(2, '0');
+  const f = s => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][s.getDay()] + ' ' + s.getDate() + ' ' + p(s.getHours()) + ':' + p(s.getMinutes());
+  return f(d) + ' – ' + p(new Date((t + D.R.S) * 1000).getHours()) + ':' + p(new Date((t + D.R.S) * 1000).getMinutes());
+}
+function showTip(e) {
+  const {L, PW, n, top, RH, narrow} = geo, i = Math.floor((e.offsetX - L) / PW * n);
+  if (i < 0 || i >= n) { st.hover = null; tip.hidden = true; draw(); return; }
+  const r = e.offsetY >= top ? Math.floor((e.offsetY - top) / RH) : -1, col = D.cols[i];
+  st.hover = {i, r: r < D.rows ? r : -1}; draw();
+  const route = col.mix ? (col.mix[1] ? 'A ' + col.mix[0] + ', B ' + col.mix[1] + ' of 12 traces' : 'A') : 'ABC'[col.path];
+  let h = '<div class="th">' + when(col.t) + '</div>route ' + route;
+  const hop = st.hover.r >= 0 ? col.hops[st.hover.r] : null;
+  if (hop && hop.silent) h += '<br><b>hop ' + (r + 1) + '</b>: no reply (???)';
+  else if (hop) {
+    const base = D.rowInfo[r].base.get(hop.addr), ls = lossOf(hop);
+    h += '<br><b>hop ' + (r + 1) + '</b> ' + hop.name + ' <span class="muted">' + hop.addr + (hop.asn ? ' · AS' + hop.asn : '') + '</span>' +
+      '<table><tr><td>avg</td><td class="r"><b>' + fms(hop.avg) + ' ms</b></td><td class="muted">usual ' + fms(base) + ' ms, ' + (isFinite(hop.avg) ? (Math.abs(hop.avg - base) < 0.05 ? '±0.0' : (hop.avg > base ? '+' : '−') + fms(Math.abs(hop.avg - base))) : '—') + ' ms</td></tr>' +
+      '<tr><td>best / worst</td><td class="r">' + fms(hop.best) + ' / ' + fms(hop.worst) + ' ms</td><td></td></tr>' +
+      '<tr><td>loss</td><td class="r">' + Math.round(ls * 100) + ' %</td><td class="muted">' + (rateLimited(col, r) ? 'less loss further on: rate limiting' : '') + '</td></tr></table>';
+  } else if (st.hover.r >= 0) h += '<br>hop ' + (r + 1) + ': not on this route';
+  else { const d = col.hops[col.hops.length - 1]; h += '<br>destination avg <b>' + fms(d.avg) + ' ms</b> · loss ' + Math.round(lossOf(d) * 100) + ' %'; }
+  tip.innerHTML = h; tip.hidden = false;
+  if (narrow) return;
+  const xx = L + (i + .5) * PW / n, tw = tip.offsetWidth;
+  let left = xx + 14; if (left + tw > g.clientWidth) left = xx - 14 - tw;
+  tip.style.left = Math.max(0, left) + 'px'; tip.style.top = Math.min(e.offsetY + 14, cv.clientHeight - tip.offsetHeight) + 'px';
+}
+cv.addEventListener('mousemove', showTip);
+cv.addEventListener('click', showTip);
+cv.addEventListener('mouseleave', () => { st.hover = null; tip.hidden = true; draw(); });
+new ResizeObserver(() => D && draw()).observe(g);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+render();
+// #...&cell=<column>,<row> shows that cell's tooltip (row 0 is TTL 1; -1 the destination graph).
+const cell = new URLSearchParams(location.hash.slice(1)).get('cell');
+if (cell) {
+  const [i, r] = cell.split(',').map(Number);
+  if (i >= 0 && i < geo.n) showTip({offsetX: geo.L + (i + .5) * geo.bw, offsetY: r >= 0 ? geo.top + (r + .5) * geo.RH : geo.T + 5});
+}
+})();
+</script>
+</body>
+</html>

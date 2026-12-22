@@ -1,0 +1,50 @@
+{
+    "report": {
+        "mtr": {
+            "src": "88d48412277b",
+            "dst": "192.0.2.1",
+            "tos": 0,
+            "tests": 3,
+            "psize": "64",
+            "bitpattern": "0x00"
+        },
+        "hubs": [
+            {
+                "count": 1,
+                "host": "192-168-0-1.lan (192.168.0.1)",
+                "ASN": "AS???",
+                "Loss%": 33.333,
+                "Snt": 3,
+                "Last": 0.87,
+                "Avg": 0.836,
+                "Best": 0.802,
+                "Wrst": 0.87,
+                "StDev": 0.048
+            },
+            {
+                "count": 2,
+                "host": "bras1.isp.example (198.51.100.1)",
+                "ASN": "AS64500",
+                "Loss%": 0.0,
+                "Snt": 3,
+                "Last": 5.509,
+                "Avg": 5.514,
+                "Best": 5.428,
+                "Wrst": 5.606,
+                "StDev": 0.089
+            },
+            {
+                "count": 3,
+                "host": "core3.isp.example (198.51.100.113)",
+                "ASN": "AS64500",
+                "Loss%": 66.666,
+                "Snt": 3,
+                "Last": 6.868,
+                "Avg": 6.868,
+                "Best": 6.868,
+                "Wrst": 6.868,
+                "StDev": 0.0
+            }
+        ]
+    }
+}
