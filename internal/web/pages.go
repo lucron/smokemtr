@@ -51,7 +51,8 @@ type nodeView struct {
 	// Targets only.
 	Host, Probe, Every, Trace string
 	Pings                     int
-	MultiHost                 bool
+	IsMulti                   bool // a multi-host graph
+	Multi                     int  // targets of a multi-host graph
 	Unsupported               bool
 	Changes                   *changeTable // traced targets
 	// Groups only.
@@ -155,7 +156,7 @@ func hopList(hs []route.Hop) string {
 
 type childView struct {
 	Key, Menu, URL, Host string
-	Group                bool
+	Group, Multi         bool
 	Traced               bool
 	Route                routeRef // current AS path of a traced target
 	ASPath               string
@@ -219,7 +220,8 @@ func (s *Server) node(w http.ResponseWriter, r *http.Request, t *config.Target) 
 	if t.Children == nil {
 		d.Kind = "target"
 		v.Host, v.Pings, v.Every = t.Host, t.Pings, every(t.Step)
-		v.MultiHost, v.Unsupported = t.HostRefs != nil, t.Unsupported && !s.opts.Demo
+		v.Unsupported = t.Unsupported && !s.opts.Demo
+		v.IsMulti, v.Multi = t.HostRefs != nil, len(s.members(t))
 		if t.Probe != nil {
 			v.Probe = t.Probe.Type
 		}
@@ -243,8 +245,10 @@ func (s *Server) node(w http.ResponseWriter, r *http.Request, t *config.Target) 
 					cv.Count++
 				}
 			}
+		} else if c.HostRefs != nil {
+			cv.Multi, cv.Host = true, ""
 		} else if !c.Measured() {
-			continue // multi-host graphs: on their own page only, for now
+			continue
 		}
 		if cv.Traced {
 			cv.Route, cv.ASPath = s.currentRoute(r, c)

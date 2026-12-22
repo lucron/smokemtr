@@ -136,6 +136,7 @@ func (b *builder) target(n *Node, parent *Target) *Target {
 
 	if strings.HasPrefix(t.Host, "/") {
 		t.HostRefs = strings.Fields(t.Host)
+		t.Trace, t.TraceProbe = "", nil // inherited, but there is no route to trace
 		hostPos := n.Pos
 		for _, v := range n.Vars {
 			if v.Key == "host" {

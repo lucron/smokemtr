@@ -5,6 +5,8 @@
 // /api/trace. The 10d and 360d graphs draw hourly and daily buckets: the
 // ribbon stacks a bucket's AS path mix, the trace is the dominant path's. Click pins a step; on a target page the URL then links
 // to it (?pin=<range>,<unix time>), ←/→ step, Esc releases.
+// Multi-host graphs (data-multi) draw one median line per target from
+// /api/multi and a table of the lines instead of the legend.
 'use strict';
 (function () {
   // SmokePing's loss colours for 0, 1, 2, 3, 4–9, 10–18, 19–20 of 20 pings;
@@ -99,12 +101,106 @@
     return {S: j.step, t0, t1, pts, ymax, yt, xt: ticks(t0, t1, rid), bucket: !!j.lost, aspaths: j.aspaths || []};
   }
 
+  // decodeMulti turns an /api/multi answer into the shape of decode: pts is
+  // the grid of the smallest step, lines the targets with v (medians in ms,
+  // NaN for none) on their own grid. The y axis starts at 0 only if the lines
+  // do not all run far above it, so that targets a few ms apart separate; rare
+  // spikes are cut at the top, the tooltip has their value.
+  function decodeMulti(j, rid) {
+    const lines = j.series.map(s => ({...s, v: s.medians.map(m => m === null ? NaN : m / 1000)}));
+    const S = Math.min(...lines.map(l => l.step)), t0 = Math.min(...lines.map(l => l.start)),
+      t1 = Math.max(...lines.map(l => l.start + l.v.length * l.step)), pts = [];
+    for (let t = t0; t < t1; t += S) pts.push({t});
+    const all = lines.flatMap(l => l.v.filter(isFinite)).sort((a, b) => a - b), q = f => all[Math.floor((all.length - 1) * f)];
+    let lo = 0, hi = 10;
+    if (all.length) {
+      hi = Math.max(Math.min(q(1), q(.99) * 1.4), .1);
+      lo = q(0) > hi / 2 ? q(0) : 0;
+      const m = (hi - lo) * .08;
+      hi += m;
+      if (lo) lo -= m;
+    }
+    const st = nice((hi - lo) / 4), ymin = Math.floor(lo / st) * st, ymax = Math.ceil(hi / st) * st, yt = [];
+    for (let v = ymin || st; v <= ymax + st / 1e6; v += st) yt.push(v);
+    return {S, t0, t1, pts, ymin, ymax, yt, xt: ticks(t0, t1, rid), bucket: S >= 3600, lines, digits: st < .1 ? 2 : 1};
+  }
+  // lineAt is the index of time t on a line's own grid.
+  const lineAt = (l, t) => Math.floor((t - l.start) / l.step);
+  const DASH = [[], [6, 4], [2, 3]], DASHCSS = ['solid', 'dashed', 'dotted'];
+  // Colours beyond the eighth are grey: more hues could not be told apart.
+  const scol = i => css(i < 8 ? '--s' + i : '--muted');
+  function swatch(l) {
+    const e = el('span', 'ln ' + (l.color < 8 ? 's' + l.color : ''));
+    e.style.borderTopStyle = DASHCSS[Math.min(l.dash, 2)];
+    return e;
+  }
+
+  function drawLines(g, c, y, L, T, PW, PH) {
+    const {lines, t0, t1} = g.ser, x = t => L + (t - t0) / (t1 - t0) * PW;
+    c.save();
+    c.beginPath(); c.rect(L, T, PW, PH); c.clip();
+    c.lineJoin = 'round';
+    lines.forEach((l, k) => {
+      c.strokeStyle = c.fillStyle = scol(l.color);
+      c.globalAlpha = g.hi === undefined || g.hi === k ? 1 : .15;
+      c.lineWidth = g.hi === k ? 2.5 : 1.6;
+      c.setLineDash(DASH[Math.min(l.dash, 2)]);
+      c.beginPath();
+      l.v.forEach((v, i) => {
+        if (!isFinite(v)) return;
+        const px = x(l.start + (i + .5) * l.step), py = y(v);
+        if (i && isFinite(l.v[i - 1])) c.lineTo(px, py);
+        else {
+          c.moveTo(px, py);
+          if (!isFinite(l.v[i + 1])) c.fillRect(px - 1, py - 1, 2, 2); // alone between gaps
+        }
+      });
+      c.stroke();
+      // A full loss is no gap in the data: a red mark at the bottom.
+      c.setLineDash([]);
+      c.fillStyle = '#ff0000';
+      l.loss.forEach((p, i) => { if (p === 100) c.fillRect(x(l.start + i * l.step), T + PH - 5, Math.max(l.step / (t1 - t0) * PW, 1.5), 5); });
+    });
+    c.restore();
+  }
+
+  // multiTable lists the lines: at time t if given (tooltip), else their
+  // statistics over the range (below the graph, where a row highlights its line).
+  function multiTable(g, t) {
+    const {lines, digits} = g.ser, ms = v => isFinite(v) ? v < 100 ? v.toFixed(digits) : String(Math.round(v)) : '—';
+    const pct = v => (v && v < 1 ? v.toFixed(2) : v.toFixed(v % 1 ? 1 : 0)) + '\u00a0%';
+    const tab = el('table', 'ml'), head = el('tr');
+    for (const h of t === undefined ? ['ms', 'now', 'avg', 'min', 'max', 'loss'] : ['', 'ms', 'loss']) head.append(el('th', '', h));
+    tab.append(head);
+    lines.forEach((l, k) => {
+      const row = el('tr'), name = el('td');
+      name.append(swatch(l), t === undefined ? el('a', '', l.menu) : l.menu);
+      row.append(name);
+      let cells;
+      if (t === undefined) {
+        name.lastChild.href = targetURL(l.key);
+        const v = l.v.filter(isFinite), p = l.loss.filter(x => x !== null), sum = a => a.reduce((x, y) => x + y, 0);
+        let last = l.v.length - 1;
+        while (last > 0 && l.loss[last] === null) last--; // the current step has no run yet
+        cells = [ms(l.v[last]), ms(v.length ? sum(v) / v.length : NaN), ms(Math.min(...v)), ms(Math.max(...v)), p.length ? pct(sum(p) / p.length) : '—'];
+        row.addEventListener('mouseenter', () => { g.hi = k; draw(g); });
+        row.addEventListener('mouseleave', () => { g.hi = undefined; draw(g); });
+      } else {
+        const i = lineAt(l, t), p = l.loss[i];
+        cells = p === null || p === undefined ? ['—', ''] : [ms(l.v[i]), pct(p)];
+      }
+      for (const x of cells) row.append(el('td', '', x));
+      tab.append(row);
+    });
+    return tab;
+  }
+
   let PIN = null;
   const page = document.body ? document.body.dataset.page : '';
 
   function Graph(wrap) {
     const g = {wrap, key: wrap.dataset.target, rid: wrap.dataset.range, h: +wrap.dataset.h || 120, hover: -1, ser: null,
-      traced: 'trace' in wrap.dataset, wait: 0};
+      traced: 'trace' in wrap.dataset, multi: 'multi' in wrap.dataset, wait: 0};
     g.cv = el('canvas');
     g.tip = el('div', 'tip');
     g.tip.hidden = true;
@@ -135,12 +231,13 @@
   }
 
   function load(g) {
-    fetch('/api/series?' + new URLSearchParams({target: g.key, range: g.rid}))
+    fetch('/api/' + (g.multi ? 'multi' : 'series') + '?' + new URLSearchParams({target: g.key, range: g.rid}))
       .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
       .then(j => {
-        g.ser = decode(j, g.rid);
+        if (g.multi && !j.series.length) throw new Error('this graph names no measured target');
+        g.ser = (g.multi ? decodeMulti : decode)(j, g.rid);
         draw(g);
-        if (g.leg) g.leg.replaceChildren(...legend(g.ser));
+        if (g.leg) g.leg.replaceChildren(...g.multi ? [multiTable(g)] : legend(g.ser));
         graphs.forEach(pinFromURL);
       })
       .catch(err => { g.failed = true; graphs.forEach(pinFromURL); g.cv.hidden = true; g.wrap.append(el('div', 'err muted', 'No data: ' + err.message)); });
@@ -178,9 +275,9 @@
     c.clearRect(0, 0, W, H);
     const smoke = css('--smoke'), grid = css('--grid'), muted = css('--muted'), line = css('--line'), fg = css('--fg');
     const RIB = g.traced ? 7 : 0;
-    const L = 46, T = 6, PW = W - L - 8, PH = H - T - 20 - RIB, {pts, ymax, t0, t1} = g.ser, n = pts.length, bw = PW / n;
+    const L = 46, T = 6, PW = W - L - 8, PH = H - T - 20 - RIB, {pts, ymin = 0, ymax, t0, t1} = g.ser, n = pts.length, bw = PW / n;
     g.geo = {L, PW, T, PH};
-    const y = v => T + PH - Math.min(v, ymax) / ymax * PH;
+    const y = v => T + PH - (Math.min(v, ymax) - ymin) / (ymax - ymin) * PH;
 
     c.font = '11px system-ui,sans-serif';
     c.lineWidth = 1;
@@ -191,7 +288,7 @@
     for (const v of g.ser.yt) {
       const yy = Math.round(y(v)) + .5;
       c.beginPath(); c.moveTo(L, yy); c.lineTo(L + PW, yy); c.stroke();
-      c.fillText(fms(v) + ' ms', L - 4, yy);
+      c.fillText((g.multi && v < 100 ? v.toFixed(g.ser.digits) : fms(v)) + ' ms', L - 4, yy);
     }
     c.textAlign = 'center';
     c.textBaseline = 'top';
@@ -201,16 +298,17 @@
       c.beginPath(); c.moveTo(xx, T); c.lineTo(xx, T + PH); c.stroke();
       if (xx - lw / 2 > L && xx + lw / 2 < L + PW && xx - lw / 2 > lastX + 8) { c.fillText(lab, xx, T + PH + RIB + 5); lastX = xx + lw / 2; }
     }
+    if (g.multi) drawLines(g, c, y, L, T, PW, PH);
     // Smoke: each pair of samples from the outside in adds one layer, so the
     // densest band is the middle of the distribution. Full loss: a red column.
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && !g.multi; i++) {
       const d = pts[i], s = d.s, m = s.length, x = L + i * bw, w = Math.max(bw, 1);
       if (d.none) continue;
       if (!isFinite(d.med)) { c.fillStyle = 'rgba(255,0,0,.14)'; c.fillRect(x, T, w, PH); continue; }
       c.fillStyle = 'rgba(' + smoke + ',.085)';
       for (let k = 0; k < m >> 1; k++) { const a = y(s[m - 1 - k]), b = y(s[k]); c.fillRect(x, a, w, Math.max(b - a, .6)); }
     }
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && !g.multi; i++) {
       const d = pts[i];
       if (!isFinite(d.med)) continue;
       c.fillStyle = LOSSC[lossIdx(d.loss, d.n)];
@@ -294,7 +392,8 @@
     // Days are UTC days, as the buckets.
     const head = el('div', 'th', day ? new Date(d.t * 1000).toUTCString().slice(0, 11) + ' (UTC day)' : ftime(d.t) + ' – ' + hm(d.t + S));
     const body = el('div');
-    if (d.none) body.append(el('span', 'muted', g.ser.bucket ? 'No data in this ' + (day ? 'day.' : 'hour.') : 'No data for this step.'));
+    if (g.multi) body.append(multiTable(g, d.t));
+    else if (d.none) body.append(el('span', 'muted', g.ser.bucket ? 'No data in this ' + (day ? 'day.' : 'hour.') : 'No data for this step.'));
     else {
       const loss = g.ser.bucket ? (d.lf * 100).toFixed(d.lf && d.lf < .01 ? 2 : 1) + ' %' : d.loss + '/' + d.n;
       body.append('median ', el('b', '', fms(d.med) + ' ms'), ' · loss ', el('b', '', loss));
@@ -442,8 +541,9 @@
 
   // On a target page the URL follows the pinned point, so it can be shared.
   // pinHref links to a point on its target page: /target/<key>?pin=<range>,<t>.
+  const targetURL = key => '/target/' + key.split('/').map(encodeURIComponent).join('/');
   function pinHref(g, i) {
-    return '/target/' + g.key.split('/').map(encodeURIComponent).join('/') + '?pin=' + g.rid + ',' + g.ser.pts[i].t;
+    return targetURL(g.key) + '?pin=' + g.rid + ',' + g.ser.pts[i].t;
   }
   function setPinURL(g, i) {
     if (page !== 'target') return;

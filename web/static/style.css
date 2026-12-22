@@ -1,9 +1,9 @@
 /* Colours as tokens; the dark scheme follows the system setting unless
    theme.js set data-theme on <html>. graph.js reads --fg, --muted, --line,
-   --smoke and --grid for the canvas. */
-:root{color-scheme:light;--bg:#fff;--fg:#1b1b1b;--muted:#6b6b6b;--line:#dcdcdc;--panel:#f5f5f2;--link:#0b57d0;--smoke:0,0,0;--grid:rgba(0,0,0,.07);--tip:#fff;--demo:#8a5a00;--demo-bg:#fff1bf;--hl:#fff1bf}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--hl:#433a1c}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--hl:#433a1c}
+   --smoke, --grid and the line colours --s0 to --s7 for the canvas. */
+:root{color-scheme:light;--bg:#fff;--fg:#1b1b1b;--muted:#6b6b6b;--line:#dcdcdc;--panel:#f5f5f2;--link:#0b57d0;--smoke:0,0,0;--grid:rgba(0,0,0,.07);--tip:#fff;--demo:#8a5a00;--demo-bg:#fff1bf;--hl:#fff1bf;--s0:#257de0;--s1:#f47230;--s2:#00b894;--s3:#f2a600;--s4:#ee7fac;--s5:#008a17;--s6:#6a4ce2;--s7:#ec4647}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--hl:#433a1c;--s0:#338ced;--s1:#e76624;--s2:#00a888;--s3:#d28e05;--s4:#e24d8b;--s5:#0aac23;--s6:#9887ef;--s7:#eb6263}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#15171a;--fg:#e4e4e4;--muted:#999;--line:#33363a;--panel:#1c1f22;--link:#8ab4f8;--smoke:255,255,255;--grid:rgba(255,255,255,.07);--tip:#202327;--demo:#ffd47a;--demo-bg:#433a1c;--hl:#433a1c;--s0:#338ced;--s1:#e76624;--s2:#00a888;--s3:#d28e05;--s4:#e24d8b;--s5:#0aac23;--s6:#9887ef;--s7:#eb6263}
 /* A chosen light scheme must stay light: "only" keeps Chrome's automatic dark
    mode for web contents from darkening it. */
 :root[data-theme=light]{color-scheme:only light}
@@ -39,6 +39,17 @@ h2{font-size:14px;margin:18px 0 0;font-weight:600}
 .leg{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-height:1.45em}
 .leg b{color:var(--fg);font-weight:600}
 .leg .loss{margin-left:10px}
+/* Multi-host graphs: the table of lines, below the graph and in the tooltip. */
+.ml{border-collapse:collapse}
+.ml td,.ml th{padding:1px 8px 1px 0;text-align:right;white-space:nowrap}
+.ml th{font-weight:400}
+.ml td:first-child,.ml th:first-child{text-align:left}
+.leg .ml{color:var(--fg);margin-left:46px}
+.leg .ml th{color:var(--muted)}
+.leg .ml tr:hover td{background:var(--panel)}
+.leg .ml td,.leg .ml th{min-width:56px}
+.ln{display:inline-block;width:20px;border-top:2.5px solid var(--muted);vertical-align:3px;margin-right:6px}
+.s0{border-color:var(--s0)}.s1{border-color:var(--s1)}.s2{border-color:var(--s2)}.s3{border-color:var(--s3)}.s4{border-color:var(--s4)}.s5{border-color:var(--s5)}.s6{border-color:var(--s6)}.s7{border-color:var(--s7)}
 .tip{position:absolute;z-index:5;background:var(--tip);border:1px solid var(--line);border-radius:4px;box-shadow:0 3px 12px rgba(0,0,0,.18);padding:7px 9px;font-size:12px;pointer-events:none;max-width:calc(100vw - 24px);overflow-x:auto;white-space:nowrap}
 .tip.pin{pointer-events:auto;border-color:var(--fg)}
 .tip .th{font-weight:600;margin-bottom:2px}
@@ -68,4 +79,4 @@ h2{font-size:14px;margin:18px 0 0;font-weight:600}
 .chg th{color:var(--muted);font-weight:600}
 .chg td.t{white-space:nowrap}
 footer{font-size:12px;margin-top:28px}
-@media (max-width:760px){.wrap{display:block}nav{width:auto;min-height:0;border-right:0;border-bottom:1px solid var(--line)}nav>ul{columns:2}main{padding:8px 12px 32px}.st td.l{white-space:normal;overflow-wrap:anywhere}.chg td:last-child{overflow-wrap:anywhere}.tip{right:0}.st .opt{display:none}.hops .as,.hops .mono{display:none}.hops td.l{white-space:normal;overflow-wrap:anywhere}}
+@media (max-width:760px){.wrap{display:block}nav{width:auto;min-height:0;border-right:0;border-bottom:1px solid var(--line)}nav>ul{columns:2}main{padding:8px 12px 32px}.st td.l{white-space:normal;overflow-wrap:anywhere}.chg td:last-child{overflow-wrap:anywhere}.tip{right:0}.st .opt{display:none}.leg .ml{margin-left:0}.leg .ml td,.leg .ml th{min-width:0}.leg .ml td:first-child{white-space:normal;overflow-wrap:anywhere}.hops .as,.hops .mono{display:none}.hops td.l{white-space:normal;overflow-wrap:anywhere}}

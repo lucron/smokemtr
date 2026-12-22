@@ -6,6 +6,10 @@
 {{range .Children}}{{if .Group}}
 <h2><a href="{{.URL}}">{{.Menu}}</a></h2>
 <div class="muted">{{.Count}} target{{if ne .Count 1}}s{{end}}</div>
+{{else if .Multi}}
+<div class="tgt"><a href="{{.URL}}">{{.Menu}}</a></div>
+<div class="g" data-target="{{.Key}}" data-range="30h" data-h="150" data-multi></div>
+<div class="leg"></div>
 {{else}}
 <div class="tgt"><a href="{{.URL}}">{{.Menu}}</a> <span class="muted">{{.Host}}</span>{{if .Route.Letter}} <span class="muted">· route</span> {{template "routeref" .Route}} <span class="muted">{{.ASPath}}</span>{{end}}</div>
 <div class="g" data-target="{{.Key}}" data-range="30h" data-h="120"{{if .Traced}} data-trace{{end}}></div>

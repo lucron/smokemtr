@@ -1,7 +1,14 @@
 {{define "main"}}{{$ranges := .Ranges}}{{with .Node}}
 <h1>{{.Title}}</h1>
-{{if .MultiHost}}
-<div class="meta muted">Multi-host graph ({{.Host}}): not supported yet.</div>
+{{if .IsMulti}}
+<div class="meta muted">Medians of {{.Multi}} target{{if ne .Multi 1}}s{{end}}. Lines of the same colour are the same host.</div>
+{{with .Remark}}<div class="meta muted">{{.}}</div>{{end}}
+<noscript><p class="muted">The graphs need JavaScript.</p></noscript>
+{{$key := .Key}}{{range $ranges}}
+<h2>{{.Label}}</h2>
+<div class="g" data-target="{{$key}}" data-range="{{.ID}}" data-h="220" data-multi></div>
+<div class="leg"></div>
+{{end}}
 {{else}}
 <div class="meta muted">{{.Host}} · probe <b>{{.Probe}}</b>, {{.Pings}} pings every {{.Every}} · trace <b>{{.Trace}}</b>{{if .Unsupported}} · this probe type is not measured yet{{end}}</div>
 {{with .Remark}}<div class="meta muted">{{.}}</div>{{end}}

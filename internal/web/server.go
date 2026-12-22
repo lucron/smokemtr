@@ -84,6 +84,7 @@ func New(o Options) (*Server, error) {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", serveStatic(static)))
 	mux.HandleFunc("GET /api/tree", s.apiTree)
 	mux.HandleFunc("GET /api/series", s.apiSeries)
+	mux.HandleFunc("GET /api/multi", s.apiMulti)
 	mux.HandleFunc("GET /api/trace", s.apiTrace)
 	mux.HandleFunc("GET /api/routes", s.apiRoutes)
 	mux.HandleFunc("GET /{$}", s.root)

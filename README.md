@@ -98,7 +98,7 @@ Live probes require Linux. `serve -config <file-or-directory> -data <directory>`
 - Traces are opt-in through the `trace` setting and an `MTR` probe. They require `mtr` and `NET_RAW`; the container image includes `mtr`. See the [configuration extensions](docs/design.md#config).
 - Visitors can only read stored measurements. There are no public measurement or administration endpoints; TLS and access control belong to the reverse proxy.
 
-SmokePing configuration compatibility is one-way: SmokeMTR reads existing configs, while its `trace` and `MTR` extensions are specific to SmokeMTR. Unknown sections, probes and keys produce warnings. SmokePing database files are not imported. Multi-host graphs, alerts and remote probes are still planned.
+SmokePing configuration compatibility is one-way: SmokeMTR reads existing configs, while its `trace` and `MTR` extensions are specific to SmokeMTR. Unknown sections, probes and keys produce warnings. SmokePing database files are not imported. Alerts and remote probes are still planned.
 
 ## Development
 

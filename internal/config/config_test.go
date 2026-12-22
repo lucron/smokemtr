@@ -461,6 +461,13 @@ func TestMultiHostNeedsNoProbe(t *testing.T) {
 	}
 }
 
+func TestMultiHostHasNoTrace(t *testing.T) {
+	cfg := mustLoad(t, "*** Probes ***\n+ FPing\n+ MTR\n*** Targets ***\nprobe = FPing\ntrace = MTR\n+ a\nhost = x\n+ all\nhost = /a\n")
+	if tg := mustTarget(t, cfg, "all"); tg.Trace != "" || tg.TraceProbe != nil {
+		t.Errorf("trace %q, probe %v", tg.Trace, tg.TraceProbe)
+	}
+}
+
 func TestIterationOrder(t *testing.T) {
 	cfg := mustLoad(t, targets("probe = FPing\n+ a\nhost = a\n++ a1\nhost = a1\n+++ a1x\nhost = a1x\n++ a2\nhost = a2\n+ b\n++ b1\nhost = b1\n+ c\nhost = c\n"))
 	var all, measured []string

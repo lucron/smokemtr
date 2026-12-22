@@ -76,3 +76,9 @@ menu  = heise.de (IPv6)
 title = heise.de over IPv6
 probe = FPing6
 host  = heise.de
+
+# Both in one graph: a multi-host graph names other targets by their path.
+++ Heise
+menu  = heise.de, compared
+title = heise.de over IPv4 and IPv6
+host  = /IPv6/Heise4 /IPv6/Heise6
