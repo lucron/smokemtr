@@ -4,7 +4,7 @@ SmokePing-style latency monitoring with a route trace alongside every probe run.
 
 SmokeMTR reads SmokePing configs and keeps its smoke graphs, median and loss colours. One static Go binary handles scheduling, ICMP pings, SQLite storage and the web UI; scheduled traces use `mtr` for hop addresses, names and AS numbers.
 
-Monitoring, traces, route changes and long-range graphs work. Not implemented yet: DNS, TCP and HTTP probes, graphs with several hosts, alerts and remote probes.
+Monitoring, traces, route changes and long-range graphs work. Not implemented yet: DNS and TCP probes, alerts and remote probes.
 
 ## What it shows
 
@@ -93,7 +93,7 @@ Open <http://127.0.0.1:8080>. The first values appear within 5 minutes.
 
 Live probes require Linux. `serve -config <file-or-directory> -data <directory>` reads a SmokePing config and stores measurements in `smokemtr.db`. Config changes take effect on restart.
 
-- `FPing` and `FPing6` use the built-in ICMP pinger. DNS, TCP and HTTP probes are not implemented yet; their targets remain visible as unsupported.
+- `FPing` and `FPing6` use the built-in ICMP pinger. `Curl` measures the load time of a URL (`urlformat`) and its phases: connect, TLS, first byte, body. DNS and TCP probes are not implemented yet; their targets remain visible as unsupported.
 - Pings use unprivileged ICMP sockets and require a suitable `net.ipv4.ping_group_range` setting.
 - Traces are opt-in through the `trace` setting and an `MTR` probe. They require `mtr` and `NET_RAW`; the container image includes `mtr`. See the [configuration extensions](docs/design.md#config).
 - Visitors can only read stored measurements. There are no public measurement or administration endpoints; TLS and access control belong to the reverse proxy.

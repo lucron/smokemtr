@@ -15,6 +15,15 @@ pings = 20
 
 + FPing6
 
+# Load time of web pages: five requests per step instead of 20 pings, each on
+# a new connection. The second probe does the same over IPv6.
++ Curl
+urlformat = https://%host%/
+pings     = 5
+
+++ Curl6
+extraargs = -6
+
 # Traces with mtr: rounds per trace and longest route.
 + MTR
 cycles  = 10
@@ -82,3 +91,21 @@ host  = heise.de
 menu  = heise.de, compared
 title = heise.de over IPv4 and IPv6
 host  = /IPv6/Heise4 /IPv6/Heise6
+
+# HTTP(S) requests instead of pings. Remove Wikipedia6 if the container has no
+# IPv6.
++ Load
+menu  = Website load times
+title = Website load times
+probe = Curl
+
+++ Wikipedia4
+menu  = wikipedia.org (IPv4)
+title = wikipedia.org over IPv4
+host  = www.wikipedia.org
+
+++ Wikipedia6
+menu  = wikipedia.org (IPv6)
+title = wikipedia.org over IPv6
+probe = Curl6
+host  = www.wikipedia.org

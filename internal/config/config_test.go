@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // probesSection defines every probe the tests use.
@@ -427,7 +428,7 @@ func TestUnsupportedProbe(t *testing.T) {
 }
 
 func TestKnownUnimplementedProbes(t *testing.T) {
-	for _, typ := range []string{"DNS", "TCPPing", "Curl"} {
+	for _, typ := range []string{"DNS", "TCPPing"} {
 		t.Run(typ, func(t *testing.T) {
 			cfg := mustLoad(t, "*** Probes ***\n+ "+typ+"\n++ derived\n*** Targets ***\nprobe = derived\n+ t\nhost = example.org\n")
 			tg := mustTarget(t, cfg, "t")
@@ -436,6 +437,95 @@ func TestKnownUnimplementedProbes(t *testing.T) {
 					tg.Probe.Known(), tg.Probe.CanPing(), tg.Unsupported, cfg.Warnings)
 			}
 		})
+	}
+}
+
+func TestCurl(t *testing.T) {
+	cfg := mustLoad(t, `*** Probes ***
++ Curl
+++ Secure
+urlformat = https://%host%/status
+timeout = 3
+agent = probe.example
+++ Six
+extraargs = -6
+*** Targets ***
+probe = Curl
++ plain
+host = www.example.org
++ secure
+probe = Secure
+host = www.example.org
++ own
+probe = Secure
+host = www.example.org
+urlformat = http://%host%:8080/
+timeout = 4
+agent = other
+extraargs = --ipv6
++ six
+probe = Six
+host = 2001:db8::1
++ four
+probe = Six
+host = www.example.org
+extraargs = --ipv4
+`)
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("warnings: %v", cfg.Warnings)
+	}
+	for _, tc := range []struct {
+		path, url, agent string
+		timeout          time.Duration
+		v6               bool
+	}{
+		{"plain", "http://www.example.org/", "", 10 * time.Second, false},
+		{"secure", "https://www.example.org/status", "probe.example", 3 * time.Second, false},
+		{"own", "http://www.example.org:8080/", "other", 4 * time.Second, true},
+		{"six", "http://[2001:db8::1]/", "", 10 * time.Second, true},
+		{"four", "http://www.example.org/", "", 10 * time.Second, false},
+	} {
+		tg := mustTarget(t, cfg, tc.path)
+		if !tg.HTTP() || tg.Unsupported || tg.URL != tc.url || tg.Agent != tc.agent || tg.Timeout != tc.timeout || tg.IPv6 != tc.v6 {
+			t.Errorf("%s: %+v", tc.path, tg)
+		}
+	}
+	var out strings.Builder
+	if err := cfg.WriteTree(&out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "  six  2001:db8::1  Six  pings 20  step 300  trace unset  url http://[2001:db8::1]/  ipv6\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("tree lacks %q:\n%s", want, out.String())
+	}
+}
+
+// Bad Curl values warn once, where they are set, and leave the targets
+// unsupported; unknown extraargs are only ignored.
+func TestCurlBadValues(t *testing.T) {
+	for _, tc := range []struct {
+		name, vars, want string
+		unsupported      bool
+	}{
+		{"scheme", "urlformat = ftp://%host%/", "not an http or https URL", true},
+		{"no host", "urlformat = https:///x", "not an http or https URL", true},
+		{"timeout text", "timeout = soon", "timeout \"soon\"", true},
+		{"timeout zero", "timeout = 0", "timeout \"0\"", true},
+		{"extraargs", "extraargs = -k -6 -s", "extraargs \"-k -s\" ignored", false},
+	} {
+		for where, text := range map[string]string{
+			"probe":  "*** Probes ***\n+ Curl\n" + tc.vars + "\n*** Targets ***\nprobe = Curl\n+ a\nhost = a.example\n+ b\nhost = b.example\n",
+			"target": "*** Probes ***\n+ Curl\n*** Targets ***\nprobe = Curl\n+ g\n" + tc.vars + "\n++ a\nhost = a.example\n++ b\nhost = b.example\n",
+		} {
+			cfg := mustLoad(t, text)
+			if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0].Msg, tc.want) {
+				t.Errorf("%s on the %s: warnings %v, want one with %q", tc.name, where, cfg.Warnings, tc.want)
+			}
+			for tg := range cfg.Measured() {
+				if tg.Unsupported != tc.unsupported {
+					t.Errorf("%s on the %s: %s unsupported = %v", tc.name, where, tg.Path, tg.Unsupported)
+				}
+			}
+		}
 	}
 }
 

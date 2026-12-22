@@ -13,8 +13,8 @@ What not to keep: Perl, RRDtool, CGI, `fping`, server-rendered graph images. `mt
 ## Overview
 
 ```
-config (SmokePing format) ──► scheduler ──► ping probe ─┐
-                                        └─► trace probe ┴─► SQLite ──► HTTP server ──► browser (canvas)
+config (SmokePing format) ──► scheduler ──► ping or HTTP probe ─┐
+                                        └─► trace probe ────────┴─► SQLite ──► HTTP server ──► browser (canvas)
 ```
 
 One static Go binary (`CGO_ENABLED=0`) contains the scheduler, probes, storage, the HTTP server and the embedded web assets.
@@ -26,7 +26,19 @@ Every `step` (default 300 s) each target gets two measurements under the **same 
 1. **Ping run:** `pings` (default 20) echo requests. Store the sorted RTTs, the loss and the median, exactly what SmokePing stores. Graphs stay comparable with SmokePing.
 2. **Trace run:** the `mtr` binary, `mtr -j -z -b -c <cycles> -m <maxhops> --gracetime 2 -4|-6` (ICMP) to the address the ping used, with a hard limit of cycles · 1 s + 10 s (mtr finishes its lookups before printing; 10-cycle runs took 12–14.4 s in production). Per hop from its JSON: the address and reverse DNS name (`host`, "name (address)" or the address alone), the ASN (`AS<n>`, `AS???` for none), probes and loss, best, avg, worst. mtr reports one address per hop.
 
+A target of the `Curl` probe gets an **HTTP run** in place of the ping run ("HTTP runs" below); its trace is the same.
+
 Ping and trace stay separate. The destination's RTT could come from the trace, but separate pings keep the latency series identical to SmokePing's and let the trace use fewer cycles.
+
+### HTTP runs
+
+Ping shows how far away a server is, not how fast it answers: behind a CDN the ping ends at the nearest edge. SmokePing's `Curl` probe graphs the total time of a request; SmokeMTR also keeps its phases.
+
+- A run is `pings` GET requests, 1 s apart from start to start, one after the other: a request that takes longer than 1 s delays the next. Each uses a **new connection** and no TLS session resumption, so every one includes connect and handshake. It connects to the address resolved for the step (the one the trace goes to), with the URL's host as SNI, certificate name and `Host`, and the URL's port. The certificate is verified against the system roots.
+- **Phases:** `connect` (TCP), `TLS` (handshake; 0 for `http`), `wait` (from writing the request to the first byte of the answer) and `body` (from there until the body, or its first 64 KiB, is read). Times are rounded to µs; the total of a request, which is its sample, is the sum of its rounded phases. DNS lookup time and response size are not recorded.
+- **Loss:** a request that fails in any way (connect, certificate, timeout, headers over 64 KiB, a body the server cuts short) or is answered with a status of 500 or above. Other statuses are answers, 4xx included: the server replied. **Redirects are not followed:** the 3xx is the answer, so a graph always shows one server.
+- **HTTP/1.1 only** (ALPN `http/1.1`), written by hand on `net` and `crypto/tls` rather than with `http.Transport`: one request per connection, exact phase boundaries, and only the standard library.
+- The `User-Agent` says who is asking (`SmokeMTR (+https://github.com/lucron/smokemtr)` unless `agent` is set). Sites with bot protection may answer it with 403 or 503; check a target before trusting its graph.
 
 ### Sockets and privileges
 
@@ -42,20 +54,20 @@ Hop names and ASNs come from mtr (`-b` reverse DNS, `-z` origin AS through Team 
 
 ### Load
 
-About 80 targets with 10 cycles × ~15 hops per 5 min is roughly 25–30 packets/s, plus 20 pings per target. The scheduler spreads targets over the step (like SmokePing's `offset`) and limits concurrency. Resolving a target gets at most `step / 20`; a timeout stores full ping loss and skips the trace, while shutdown stores no partial run.
+About 80 targets with 10 cycles × ~15 hops per 5 min is roughly 25–30 packets/s, plus 20 pings per target. An HTTP request is a full TCP and TLS setup at someone else's server: use fewer per step (`pings = 5` in the `Curl` probe) and only for targets where the load time is of interest. The scheduler spreads targets over the step (like SmokePing's `offset`) and limits concurrency. Resolving a target gets at most `step / 20`; a timeout stores full ping loss and skips the trace, while shutdown stores no partial run.
 
 ### Scheduler
 
-`serve` loads the config (`-config`, default `/config`), opens `smokemtr.db` in the data directory and measures every `FPing` and `FPing6` target once per step; targets of other probe types (DNS, TCPPing, Curl) are listed but not measured until their probes exist. Config changes take effect on restart.
+`serve` loads the config (`-config`, default `/config`), opens `smokemtr.db` in the data directory and measures every `FPing`, `FPing6` and `Curl` target once per step; targets of other probe types (DNS, TCPPing) are listed but not measured until their probes exist. Config changes take effect on restart.
 
-- **One job per target and step:** resolve the host once, ping the address, then, if the target has a trace probe, trace the same address; ping and trace are stored under the same step timestamp. The trace takes `cycles` and `maxhops` from its MTR probe; a `protocol` other than `icmp` or a bad value is a warning at start, and the target is then pinged without traces.
+- **One job per target and step:** resolve the host once, ping the address (or send the HTTP requests to it), then, if the target has a trace probe, trace the same address; ping and trace are stored under the same step timestamp. The trace takes `cycles` and `maxhops` from its MTR probe; a `protocol` other than `icmp` or a bad value is a warning at start, and the target is then pinged without traces.
 
 - **Step timestamp:** a run belongs to the step `floor(t / step) · step` (Unix time) and is stored under it, as SmokePing does.
-- **Offset:** each target starts at a fixed point in the step, from a hash of its tree path, in the part of the step that leaves room for a whole job (ping `(pings − 1) · 1 s + 1 s`, trace `cycles · 1 s` + 2 s grace time + 2 s margin (`mtr.Options.Duration`, also the trace's hard time limit), plus a twentieth of the step for resolving). The load is spread evenly and stays the same across restarts.
+- **Offset:** each target starts at a fixed point in the step, from a hash of its tree path, in the part of the step that leaves room for a whole job (ping `(pings − 1) · 1 s + 1 s`, trace `cycles · 1 s` + 2 s grace time + 2 s margin (`mtr.Options.Duration`, also the trace's hard time limit), plus a twentieth of the step for resolving). The load is spread evenly and stays the same across restarts. An HTTP run takes at most `(pings − 1) · max(1 s, timeout) + timeout` in place of the ping's time; a `Curl` target whose longest job does not fit in its step (20 requests of 10 s in a 60-s step) could never start, so it is logged at start and not measured.
 - **Restart:** a step with a stored run is not measured again. If the offset has passed, the run starts at once if it still ends within the step, otherwise in the next step.
 - **Concurrency:** at most `-concurrency` jobs at once (default 16; about 70 targets need about 7 on average with traces). A run that cannot start in time for its step is skipped and logged.
 - **Resolving:** host names go through the container's resolver (Podman's DNS, forwarding to the host's), not a public one: CDNs choose their server by the resolver, and the local one is what the devices in the same network use. Through a public resolver such as `8.8.8.8` some targets can show a different latency ([ideas.md](ideas.md), "Latency by DNS resolver").
-- **Failures:** a host that does not resolve is stored as a full loss (it is unreachable for everyone), without a trace; a fault of SmokeMTR itself (socket, options) is logged and leaves a gap. A trace that does not reach the destination is stored (`reached` 0); a failed trace leaves the step's ping stored. A run cut short by shutdown is not stored.
+- **Failures:** a host that does not resolve is stored as a full loss (it is unreachable for everyone), without a trace; a fault of SmokeMTR itself (socket, options) is logged and leaves a gap. An HTTP run with failed requests is logged with the first error, the last status and the number lost. A trace that does not reach the destination is stored (`reached` 0); a failed trace leaves the step's ping stored. A run cut short by shutdown is not stored.
 
 ## Config
 
@@ -66,7 +78,15 @@ SmokePing's format, read as-is:
 - Sections used: `General`, `Database` (`step`, `pings`), `Probes`, `Targets` (`menu`, `title`, `host`, `probe`, `remark`). `Presentation` is ignored; `Alerts` and `Slaves` come later.
 - Parsed by `internal/config`; `smokemtr check-config` prints the warnings and the target tree. Lines: `#` starts a comment only as the first character of a line, `\` continues a line, `+name` needs no space, `@include` is textual (absolute paths start at the root of the config file system). Table rows (`AVERAGE 0.5 12 4320`, `"Last 3 Hours" 3h`) are kept raw in `Database` and `Presentation`.
 - Every target variable is inherited except `menu`, `title`, `remark`, `host` and `hide`. `pings`: target, else probe, else `Database`; `step`: probe, else `Database`. `++` below a probe defines a derived probe of the same type that inherits its variables. A `host` starting with `/` is a multi-host graph of other targets, not a measurement.
-- `FPing`/`FPing6` map to the native pinger; `binary` and other tool options are ignored. `DNS`, `TCPPing` and `Curl` are recognised but not implemented: they keep parsing, and live pages and `/api/tree` mark their targets unsupported. Demo mode generates data for them. Unknown sections, probes and keys produce a warning, not an error.
+- `FPing`/`FPing6` map to the native pinger; `binary` and other tool options are ignored. `DNS` and `TCPPing` are recognised but not implemented: they keep parsing, and live pages and `/api/tree` mark their targets unsupported. Demo mode generates data for them. Unknown sections, probes and keys produce a warning, not an error.
+- `Curl` is the native HTTP probe ("HTTP runs"). Its variables are set on the probe or the target, the target winning, as in SmokePing; other options of SmokePing's probe, such as `binary`, are ignored. `check-config` shows each target's URL and, if so, `ipv6`. A URL that is not `http` or `https` with a host, or a bad `timeout`, is a warning and leaves the target unsupported.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `urlformat` | the URL; `%host%` is the target's `host` (an IPv6 address gets brackets) | `http://%host%/` |
+| `timeout` | seconds per request, all phases together, 1 to 3600 | `10` |
+| `agent` | the `User-Agent` | SmokeMTR's |
+| `extraargs` | only `-4`/`--ipv4` and `-6`/`--ipv6` (IPv4 is the default, like `FPing`); anything else is ignored with a warning | |
 
 Extensions, inherited like any variable:
 
@@ -92,7 +112,8 @@ SQLite via `modernc.org/sqlite` (pure Go), WAL mode. A dedicated time-series eng
 meta       (key, value)                             -- mode: live | demo, set at creation
 targets    (id, key UNIQUE, host, ...)              -- key = tree path, e.g. ISP/decix
 
-pings      (target_id, ts, loss, median_us, samples BLOB)   -- sorted RTTs, uint32 µs
+pings      (target_id, ts, loss, median_us, samples BLOB,   -- sorted RTTs or request totals, uint32 µs
+            http BLOB)                                      -- HTTP runs only (v5)
            PRIMARY KEY (target_id, ts) WITHOUT ROWID
 
 paths      (id, hash BLOB UNIQUE, hops BLOB)        -- per TTL: set of responding addresses (v2)
@@ -105,10 +126,12 @@ path_spans (target_id, path_id, first_ts, last_ts)  -- route history, never thin
 addrs      (addr BLOB PRIMARY KEY, name, asn, seen)          -- reverse DNS name and origin AS per hop address, from mtr (v3)
 
 rollups    (target_id, res, ts, runs, sent, loss, median_us, quantiles BLOB,
-            path_mix BLOB, path_id, hopstats BLOB)    -- 1-h and 1-d buckets (v4)
+            path_mix BLOB, path_id, hopstats BLOB,    -- 1-h and 1-d buckets (v4)
+            phases BLOB)                              -- HTTP phase medians (v5)
            PRIMARY KEY (target_id, res, ts) WITHOUT ROWID
 ```
 
+- **`pings.http`** (schema v5): `NULL` for ping runs. For HTTP runs, little-endian: the status of the last answer (uint16, 0 if none), the TLS version of the last handshake (uint16, the protocol's number, e.g. `0x0304`; 0 if none), then the four phases in order, each as one uint32 µs per successful request (as many as `samples` holds), each phase sorted on its own.
 - Paths are deduplicated: one row per distinct hop sequence, each trace stores only ~150 B of hop statistics.
 - **`paths.hops`** (schema v2): the canonical encoding of a path, which is also what is hashed. A byte with the number of hops, then per TTL from 1: a flag string (a length byte, then ASCII; always empty now, since mtr reports no unreachable flags; old paths with a flag still decode), a byte with the number of addresses, and each address as a length byte (4 or 16) and its bytes, sorted bytewise; IPv4 is always 4 bytes. A hop that never answered has no addresses. `paths.hash` is the first 16 bytes of SHA-256 over `hops`. At most 64 hops and 16 addresses per hop.
 - **`traces.hopstats`** (schema v2): per hop of the path, in TTL order, five unsigned varints: probes sent, replies, best, avg and worst RTT in µs (0 without replies). `reached` is 1 if the destination answered. Per-address counts and raw cycles are not kept: summaries are about a tenth of the size and are what the tooltip shows.
@@ -120,6 +143,7 @@ Graphs longer than 30 h draw buckets instead of runs: 1 h for the 10-d graph (24
 
 - **Buckets** are aligned to UTC: `res` is 3600 or 86400, `ts = floor(t / res) · res`, and a bucket holds the runs and traces with `ts ≤ step ts < ts + res`. A bucket without any ping run has no row.
 - **Ping part:** `runs` ping runs, `sent` pings, `loss` of them lost (sums over the runs). The received samples of all runs are pooled and sorted; `median_us` is the pooled median (the sample at index `n/2`, `NULL` without samples). `quantiles` (uint32 µs, little-endian, like `pings.samples`) are `k = round(received / runs)` values of the pool, the average number of received pings per run: value `q` (0 ≤ q < k) is the sample at index `min(n − 1, floor((2q + 1) · n / (2k)))`. A bucket thus looks like one run of `round(sent / runs)` pings of which `round(sent / runs) − k` were lost, and the graph draws its quantiles as smoke with the same loss colour as a run. Its median line, tooltip and legend use the exact pooled median, independently of the quantiles; even a bucket whose received count rounds to `k = 0` can have a median. Only a bucket in which every ping was lost is a red column.
+- **HTTP part** (schema v5): the totals of the requests are the samples, so all of the above applies to them. `phases` holds four uint32 µs, the median of each phase (the sample at index `n/2`) over the pooled successful requests of the bucket; `NULL` without any. The four medians need not add up to the median of the totals.
 - **Trace part:** `path_mix` lists the paths of the bucket's traces with how many traces had each, as unsigned varints: the number of entries, then per entry the path id and the count, most traces first, ties by lower path id. `path_id` is the first entry, the dominant path, and `hopstats` aggregates its traces in the format of `traces.hopstats`: per hop the sums of probes sent and replies, the lowest best, the reply-weighted mean of avg (rounded) and the highest worst. A bucket without traces has an empty `path_mix` and `NULL` `path_id` and `hopstats`. The AS path mix of the ribbon is formed when reading, from the path ids and `addrs`, by the rules of "Path changes" (a path whose last hop answered has its own AS path), so the stored mix does not depend on them.
 - **Rollup job:** in `serve` (live and demo), at start and then once per step. Per target and resolution it finds the latest stored bucket and adds every complete bucket after it that has runs, from raw data only (the 1-d buckets too, not from the 1-h ones); with no rollup yet it starts at the bucket of the target's first run. A bucket is complete when `now ≥ ts + res + margin`, the margin being the longest `step` of the config: the runs of a step end within that step. Rollups are inserted, never updated; a run stored after its bucket was rolled up (which the scheduler does not do) would not be counted. One transaction per target and resolution.
 - **Expiry,** in the same job after the rollups: deletes ping runs and traces older than 30 days, but only those of buckets that both resolutions have rolled up (before the end of the target's latest 1-h and of its latest 1-d bucket), and 1-h rollups older than 400 days, in transactions of at most one day per target so that the scheduler's writes are not held up. Freed pages are reused; the file is not vacuumed.
@@ -130,7 +154,7 @@ Sizes, measured with 69 targets over 3 days: ping runs 1.3 MB/day, traces 0.6 MB
 
 ### Demo mode
 
-`serve -demo` serves the mock's targets (plus an `EdgeCases` group) with generated data instead of measuring. The tree is rendered as a SmokePing config and read by the real parser; the data comes from the mock's deterministic generator, ported to Go, and goes through the real store. Ten days are filled at start, then each new step as it is due. Targets with a trace get one per step as well, from the mock's routes (`hopsFor`, `hopStats`): documentation addresses for routers and named destinations (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), private AS numbers (64500–64539), invented names, a silent hop, rate-limited loss and the usual route with two alternatives, stored with `AddTraces` (one transaction per target) so that ten days fill in seconds. It never sends a packet and never reads `/config`.
+`serve -demo` serves the mock's targets (plus an `EdgeCases` group) with generated data instead of measuring. The tree is rendered as a SmokePing config and read by the real parser; the data comes from the mock's deterministic generator, ported to Go, and goes through the real store. Ten days are filled at start, then each new step as it is due. Targets with a trace get one per step as well, from the mock's routes (`hopsFor`, `hopStats`): documentation addresses for routers and named destinations (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), private AS numbers (64500–64539), invented names, a silent hop, rate-limited loss and the usual route with two alternatives, stored with `AddTraces` (one transaction per target) so that ten days fill in seconds. It never sends a packet and never reads `/config`. A group of HTTP targets ("Website load times": three made-up sites over IPv4 and IPv6, five requests per step, no traces) gets generated phases, with one IPv6 target slower in TLS and wait in the evening, and three multi-host graphs compare targets.
 
 Demo data must never reach a database with real measurements, nor appear as real:
 
@@ -214,5 +238,5 @@ The allowlist `docs/dependencies.txt` is enforced by `./dev.sh check`; it must a
 
 Not implemented yet, in no fixed order; details of some in [ideas.md](ideas.md).
 
-- `DNS`, `TCPPing` and `Curl` probes, a hop heatmap (rows = TTL, x = time, colour = latency/loss). Proof of concept with generated data: `mock/heatmap.html` (latency above each hop's usual value, RTT or loss; loss that a later hop does not have hatched as rate limiting; rows that changed router marked).
+- `DNS` and `TCPPing` probes, a hop heatmap (rows = TTL, x = time, colour = latency/loss). Proof of concept with generated data: `mock/heatmap.html` (latency above each hop's usual value, RTT or loss; loss that a later hop does not have hatched as rate limiting; rows that changed router marked).
 - Alerts: SmokePing patterns plus "path changed", mail via SMTP. Remote probes posting results over HTTP (SmokePing `Slaves` equivalent).

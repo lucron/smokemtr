@@ -18,6 +18,7 @@ const (
 var (
 	pingerTypes = []string{"FPing", "FPing6", "DNS", "TCPPing", "Curl"}
 	traceType   = "MTR"
+	httpType    = "Curl"
 )
 
 var knownSections = []string{"General", "Alerts", "Database", "Presentation", "Probes", "Slaves", "Targets"}
@@ -84,17 +85,27 @@ func (p *Probe) pinger() bool { return slices.Contains(pingerTypes, p.Type) }
 
 // CanPing reports whether the scheduler can run this probe for latency
 // measurements. Derived probes use their parent's type.
-func (p *Probe) CanPing() bool { return p.Type == "FPing" || p.Type == "FPing6" }
+func (p *Probe) CanPing() bool { return p.Type == "FPing" || p.Type == "FPing6" || p.Type == httpType }
 
 type builder struct {
 	cfg    *Config
 	errs   []error
 	refs   []multiRef
 	probes map[string]*Probe
+	warned map[Warning]bool // by warnOnce
 }
 
 func (b *builder) warn(pos Pos, format string, args ...any) {
 	b.cfg.Warnings = append(b.cfg.Warnings, newWarning(pos, format, args...))
+}
+
+// warnOnce warns unless the same warning was given before: a bad value that
+// many targets inherit is reported once.
+func (b *builder) warnOnce(pos Pos, format string, args ...any) {
+	if w := newWarning(pos, format, args...); !b.warned[w] {
+		b.warned[w] = true
+		b.cfg.Warnings = append(b.cfg.Warnings, w)
+	}
 }
 
 func (b *builder) fail(pos Pos, format string, args ...any) {
@@ -106,6 +117,7 @@ func build(sections []*Node, warnings []Warning) (*Config, error) {
 	b := &builder{
 		cfg:    &Config{Sections: sections, Warnings: warnings, General: map[string]string{}},
 		probes: map[string]*Probe{},
+		warned: map[Warning]bool{},
 	}
 	for _, s := range sections {
 		if !slices.Contains(knownSections, s.Name) {

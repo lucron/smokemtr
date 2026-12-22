@@ -221,8 +221,8 @@ func TestSchemaVersion(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
 		t.Fatal(err)
 	}
-	if v != Version || v != 4 || mode != "wal" {
-		t.Errorf("user_version %d, journal_mode %s; want %d (4), wal", v, mode, Version)
+	if v != Version || v != 5 || mode != "wal" {
+		t.Errorf("user_version %d, journal_mode %s; want %d (5), wal", v, mode, Version)
 	}
 
 	if _, err := s.db.ExecContext(ctx, "PRAGMA user_version = 99"); err != nil {

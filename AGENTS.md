@@ -37,7 +37,7 @@ Planned parts are marked with `*`.
 ```
 cmd/smokemtr/        main, subcommands (serve, healthcheck, version, check-config, ping)
 internal/config/     SmokePing config parser
-internal/probe/      ping (ICMP echo); * dns, tcp, http probes
+internal/probe/      ping (ICMP echo), HTTP requests; * dns, tcp probes
 internal/sched/      scheduler: one run per target and step, offsets, concurrency limit
 internal/mtr/        runs mtr for the scheduled traces and parses its JSON
 internal/store/      SQLite schema and migrations, path encoding and deduplication, rollups

@@ -91,6 +91,12 @@ CREATE TABLE rollups (
 	PRIMARY KEY (target_id, res, ts)
 ) STRICT, WITHOUT ROWID;
 `,
+	// v5: HTTP runs. pings.http is NULL for ping runs, rollups.phases NULL for
+	// buckets without a successful HTTP request.
+	`
+ALTER TABLE pings ADD COLUMN http BLOB;    -- status, TLS version, phase times; see http.go
+ALTER TABLE rollups ADD COLUMN phases BLOB; -- medians of the phases, little-endian uint32 µs
+`,
 }
 
 // Version is the schema version this binary writes.
@@ -260,11 +266,13 @@ func (s *Store) Targets(ctx context.Context) ([]Target, error) {
 
 // Ping is one ping run of a target: Loss pings went unanswered, Samples are
 // the round-trip times of the others in µs, sorted ascending. The run's size
-// is Loss + len(Samples).
+// is Loss + len(Samples). In a run of HTTP requests the pings are requests and
+// the samples their total times, and HTTP holds the rest.
 type Ping struct {
 	TS      time.Time // step timestamp, whole seconds
 	Loss    int
 	Samples []uint32
+	HTTP    *HTTPRun // nil for pings
 }
 
 // Median returns the median RTT in µs as SmokePing computes it, the sample at
@@ -289,6 +297,11 @@ func (s *Store) AddPings(ctx context.Context, targetID int64, ps []Ping) error {
 		case p.TS.Nanosecond() != 0:
 			return fmt.Errorf("ping at %v: timestamp not in whole seconds", p.TS)
 		}
+		if p.HTTP != nil {
+			if err := p.HTTP.validate(len(p.Samples)); err != nil {
+				return fmt.Errorf("ping at %v: %w", p.TS, err)
+			}
+		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -296,7 +309,7 @@ func (s *Store) AddPings(ctx context.Context, targetID int64, ps []Ping) error {
 	}
 	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx,
-		"INSERT INTO pings (target_id, ts, loss, median_us, samples) VALUES (?, ?, ?, ?, ?)")
+		"INSERT INTO pings (target_id, ts, loss, median_us, samples, http) VALUES (?, ?, ?, ?, ?, ?)")
 	if err != nil {
 		return err
 	}
@@ -306,7 +319,11 @@ func (s *Store) AddPings(ctx context.Context, targetID int64, ps []Ping) error {
 		if m, ok := p.Median(); ok {
 			median = sql.NullInt64{Int64: int64(m), Valid: true}
 		}
-		_, err := stmt.ExecContext(ctx, targetID, p.TS.Unix(), p.Loss, median, encodeSamples(p.Samples))
+		var run []byte // NULL for pings
+		if p.HTTP != nil {
+			run = encodeHTTP(*p.HTTP)
+		}
+		_, err := stmt.ExecContext(ctx, targetID, p.TS.Unix(), p.Loss, median, encodeSamples(p.Samples), run)
 		if err != nil {
 			return fmt.Errorf("ping at %v: %w", p.TS, err)
 		}
@@ -339,7 +356,7 @@ type querier interface {
 
 func queryPings(ctx context.Context, q querier, targetID int64, from, to time.Time) ([]Ping, error) {
 	rows, err := q.QueryContext(ctx, `
-SELECT ts, loss, samples FROM pings
+SELECT ts, loss, samples, http FROM pings
 WHERE target_id = ? AND ts >= ? AND ts < ?
 ORDER BY ts`, targetID, from.Unix(), to.Unix())
 	if err != nil {
@@ -349,13 +366,18 @@ ORDER BY ts`, targetID, from.Unix(), to.Unix())
 	var ps []Ping
 	for rows.Next() {
 		var ts int64
-		var blob []byte
+		var blob, run []byte
 		var p Ping
-		if err := rows.Scan(&ts, &p.Loss, &blob); err != nil {
+		if err := rows.Scan(&ts, &p.Loss, &blob, &run); err != nil {
 			return nil, err
 		}
 		if p.Samples, err = decodeSamples(blob); err != nil {
 			return nil, fmt.Errorf("ping at %d: %w", ts, err)
+		}
+		if run != nil {
+			if p.HTTP, err = decodeHTTP(run, len(p.Samples)); err != nil {
+				return nil, fmt.Errorf("ping at %d: %w", ts, err)
+			}
 		}
 		p.TS = time.Unix(ts, 0)
 		ps = append(ps, p)

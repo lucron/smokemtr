@@ -1,5 +1,5 @@
-// Package probe measures targets: ICMP echo (ping) for now; DNS, TCP and
-// HTTP probes come later.
+// Package probe measures targets: ICMP echo (ping) and HTTP(S) requests; DNS
+// and TCP probes come later.
 package probe
 
 import (

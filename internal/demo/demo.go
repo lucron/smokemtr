@@ -8,6 +8,7 @@ package demo
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"math"
@@ -146,6 +147,19 @@ type generator struct {
 	parent  string // id of the target's group
 	short   bool   // a short route: the destination is inside the ISP
 	index   int    // position in the demo tree, for unique addresses
+
+	// Of HTTP targets: the server's time per request in ms, and whether it is
+	// slow in the evening.
+	http        bool
+	server      float64
+	slowEvening bool
+}
+
+// serverTimes are how long the server of an HTTP target thinks, in ms, before
+// the variation over the day.
+var serverTimes = map[string]float64{
+	"HTTPS/Shop4": 90, "HTTPS/Shop6": 90, "HTTPS/Video4": 35, "HTTPS/Video6": 35,
+	"HTTPS/News4": 60, "HTTPS/News6": 60,
 }
 
 func newGenerator(t *config.Target) generator {
@@ -157,6 +171,7 @@ func newGenerator(t *config.Target) generator {
 		h: h32(t.Path), base: base, pings: t.Pings,
 		trace: t.Trace != "" && t.Trace != "none", profile: profiles[t.Path],
 		host: t.Host, parent: groupOf(t.Path), short: shorts[t.Path], index: indexes[t.Path],
+		http: t.HTTP(), server: serverTimes[t.Path], slowEvening: t.Path == "HTTPS/Video6",
 	}
 }
 
@@ -216,7 +231,8 @@ func (g generator) incident(ts int64) bool {
 	return on < 0.08 && ts >= start && ts < start+(2+int64(r.next()*12))*300
 }
 
-// ping generates the ping run of step ts, as the mock's stepData.
+// ping generates the ping run of step ts, as the mock's stepData, or the HTTP
+// run of an HTTP target, with the same loss and incidents.
 func (g generator) ping(ts int64) store.Ping {
 	r := rng(g.h ^ (uint32(ts/300)+1)*2654435761)
 	n := g.pings
@@ -259,6 +275,9 @@ func (g generator) ping(ts int64) store.Ping {
 		spread *= 6
 	}
 	loss = min(loss, n)
+	if g.http {
+		return g.httpRun(ts, &r, base, spread, eve, loss)
+	}
 
 	samples := make([]uint32, 0, n-loss)
 	for range n - loss {
@@ -272,4 +291,46 @@ func (g generator) ping(ts int64) store.Ping {
 	}
 	slices.Sort(samples)
 	return store.Ping{TS: time.Unix(ts, 0), Loss: loss, Samples: samples}
+}
+
+// httpRun generates the phases of the n - loss successful requests of an HTTP
+// run: connect about one round trip, TLS 1.2 to 2, the wait one round trip
+// and the server's time, and a small body. A run without one has no status.
+func (g generator) httpRun(ts int64, r *rng, base, spread, eve float64, loss int) store.Ping {
+	rtt := func() float64 {
+		tail := 1.0
+		v := r.next()
+		if r.next() < 0.07 {
+			tail = 7
+		}
+		return base - math.Log(1-v*0.999)*spread*tail
+	}
+	tlsSlow, server := 1.0, g.server*(1+0.3*eve)
+	if g.slowEvening {
+		tlsSlow, server = 1+1.5*eve, server+120*eve
+	}
+	h := &store.HTTPRun{}
+	samples := make([]uint32, 0, g.pings-loss)
+	for range g.pings - loss {
+		phases := [store.NumPhases]uint32{
+			us(rtt()),
+			us(rtt() * (1.2 + 0.8*r.next()) * tlsSlow),
+			us(rtt() + server*(0.85+0.3*r.next())),
+			us(0.5 + base*0.3*r.next()),
+		}
+		var total uint32
+		for i, v := range phases {
+			h.Phases[i] = append(h.Phases[i], v)
+			total += v
+		}
+		samples = append(samples, total)
+	}
+	if len(samples) > 0 {
+		h.Status, h.TLS = 200, tls.VersionTLS13
+	}
+	slices.Sort(samples)
+	for _, v := range h.Phases {
+		slices.Sort(v)
+	}
+	return store.Ping{TS: time.Unix(ts, 0), Loss: loss, Samples: samples, HTTP: h}
 }

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -152,13 +153,14 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 // fakes stand in for the resolver, the pinger and the tracer. They answer by
 // the address they are given and record the calls.
 type fakes struct {
-	mu       sync.Mutex
-	resolved map[string]int // by host
-	calls    map[string][]time.Time
-	traced   map[string][]mtr.Options
-	inFlight atomic.Int32 // pings and traces running
-	maxIn    atomic.Int32
-	hold     time.Duration // how long each ping and trace takes
+	mu        sync.Mutex
+	resolved  map[string]int // by host
+	calls     map[string][]time.Time
+	traced    map[string][]mtr.Options
+	requested map[string]probe.HTTPOptions // by address
+	inFlight  atomic.Int32                 // pings and traces running
+	maxIn     atomic.Int32
+	hold      time.Duration // how long each ping and trace takes
 }
 
 func (f *fakes) enter() func() {
@@ -699,5 +701,117 @@ func TestNext(t *testing.T) {
 		if ts != base+tc.ts || !start.Equal(at(tc.start)) {
 			t.Errorf("%s: step %+d at %+d, want %+d at %+d", tc.name, ts-base, start.Unix()-base, tc.ts, tc.start)
 		}
+	}
+}
+
+const httpConfig = `*** Database ***
+step  = 60
+pings = 3
+
+*** Probes ***
++ Curl
+urlformat = https://%host%/
+timeout = 1
+++ Six
+extraargs = -6
++ MTR
+
+*** Targets ***
+probe = Curl
+trace = MTR
+menu = Top
+title = Test
+
++ web
+host = ok.example
+agent = test-agent
+
++ six
+probe = Six
+host = v6.example
+
++ gone
+host = gone.example
+trace = none
+
++ bad
+host = ok.example
+urlformat = ftp://%host%/
+`
+
+// http answers with two of three requests, their phases not in order of the
+// totals.
+func (f *fakes) http(_ context.Context, ip net.IP, o probe.HTTPOptions) (probe.HTTPResult, error) {
+	f.mu.Lock()
+	if f.requested == nil {
+		f.requested = map[string]probe.HTTPOptions{}
+	}
+	f.requested[ip.String()] = o
+	f.mu.Unlock()
+	ms := time.Millisecond
+	return probe.HTTPResult{Sent: o.Count, Status: 200, TLS: 0x0304, Err: errors.New("status 503"), Timings: []probe.HTTPTiming{
+		{Connect: 2 * ms, TLS: 3 * ms, Wait: 40 * ms, Body: ms},
+		{Connect: ms, TLS: 5 * ms, Wait: 10 * ms, Body: 2*ms + 600*time.Nanosecond},
+	}}, nil
+}
+
+func TestRunHTTP(t *testing.T) {
+	t.Parallel()
+	cfg, st := setupConfig(t, store.Live, httpConfig)
+	f := &fakes{}
+	var logs bytes.Buffer
+	s := f.scheduler(cfg, st, slog.New(slog.NewTextHandler(&logs, nil)))
+	s.HTTP = f.http
+	jobs, err := s.jobs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("%d jobs, want web, six and gone", len(jobs))
+	}
+	at := time.Now().Unix() / 60 * 60
+	for _, j := range jobs {
+		s.measure(context.Background(), s.Log.With("target", j.t.Path), j, at)
+	}
+
+	p := pingsOf(t, st, "web")[0]
+	want := &store.HTTPRun{Status: 200, TLS: 0x0304, Phases: [store.NumPhases][]uint32{
+		{1000, 2000}, {3000, 5000}, {10000, 40000}, {1000, 2001},
+	}}
+	if p.Loss != 1 || !slices.Equal(p.Samples, []uint32{18001, 46000}) || !reflect.DeepEqual(p.HTTP, want) {
+		t.Errorf("web: %+v, http %+v", p, p.HTTP)
+	}
+	o := f.requested[addrs["ok.example"]]
+	if o.URL != "https://ok.example/" || o.Count != 3 || o.Timeout != time.Second || o.Agent != "test-agent" || o.Interval != 10*time.Millisecond {
+		t.Errorf("web: options %+v", o)
+	}
+	// IPv6 by extraargs: resolved, requested and traced over it.
+	if tr := f.traced[addrs["v6.example"]]; len(tr) != 1 || !tr[0].IPv6 || f.requested[addrs["v6.example"]].URL != "https://v6.example/" {
+		t.Errorf("six: traces %+v", tr)
+	}
+	if len(tracesOf(t, st, "web")) != 1 || len(f.calls) != 0 {
+		t.Errorf("web: want a trace and no pings, pinged %v", f.calls)
+	}
+	if g := pingsOf(t, st, "gone")[0]; g.Loss != 3 || len(g.Samples) != 0 || g.HTTP == nil || g.HTTP.Status != 0 || len(g.HTTP.Phases[0]) != 0 {
+		t.Errorf("gone: %+v, %+v", g, g.HTTP)
+	}
+	for _, want := range []string{`msg="http run" target=web sent=3 lost=1 status=200 err="status 503"`, "cannot resolve host"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, logs.String())
+		}
+	}
+}
+
+// A run that could not end within its step is not scheduled.
+func TestHTTPRunTooLong(t *testing.T) {
+	cfg, st := setupConfig(t, store.Live, strings.Replace(httpConfig, "timeout = 1", "timeout = 30", 1))
+	var logs bytes.Buffer
+	s := (&fakes{}).scheduler(cfg, st, slog.New(slog.NewTextHandler(&logs, nil)))
+	jobs, err := s.jobs(context.Background())
+	if err != nil || len(jobs) != 0 {
+		t.Fatalf("jobs = %d, %v", len(jobs), err)
+	}
+	if !strings.Contains(logs.String(), "does not fit the step") || !strings.Contains(logs.String(), "target=web run=") {
+		t.Errorf("log:\n%s", logs.String())
 	}
 }

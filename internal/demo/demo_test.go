@@ -34,7 +34,11 @@ func TestConfig(t *testing.T) {
 		if _, ok := bases[tg.Path]; !ok {
 			t.Errorf("%s: no base RTT", tg.Path)
 		}
-		if tg.Pings != 20 || tg.Step != 300 {
+		pings := 20
+		if tg.HTTP() {
+			pings = 5
+		}
+		if tg.Pings != pings || tg.Step != 300 || tg.Unsupported && tg.Probe.Type != "DNS" {
 			t.Errorf("%s: pings %d, step %d", tg.Path, tg.Pings, tg.Step)
 		}
 	}
@@ -48,6 +52,17 @@ func TestConfig(t *testing.T) {
 	}
 	if tg := cfg.Target("DNSProbes/Quad9"); tg == nil || tg.Probe.Type != "DNS" || tg.Trace != "none" {
 		t.Errorf("DNSProbes/Quad9 = %+v", tg)
+	}
+	if tg := cfg.Target("HTTPS/Video6"); tg == nil || !tg.HTTP() || !tg.IPv6 || tg.URL != "https://video.example/" || tg.Trace != "none" {
+		t.Errorf("HTTPS/Video6 = %+v", tg)
+	}
+	if tg := cfg.Target("HTTPS/Video4"); tg == nil || !tg.HTTP() || tg.IPv6 {
+		t.Errorf("HTTPS/Video4 = %+v", tg)
+	}
+	for _, path := range []string{"HTTPS/AllHTTPS", "HTTPS/VideoCompare", "InternetSites/Compare"} {
+		if tg := cfg.Target(path); tg == nil || len(tg.HostRefs) < 2 {
+			t.Errorf("%s = %+v", path, tg)
+		}
 	}
 	if tg := cfg.Target("Europe/Germany/Heise"); tg == nil || tg.Trace != "MTR" {
 		t.Errorf("Europe/Germany/Heise = %+v", tg)
@@ -438,6 +453,52 @@ func TestConfigText(t *testing.T) {
 	for _, s := range []string{"*** Targets ***", "\n+ ISP\n", "\n++ Germany\n", "\n+++ Heise\n", "host = 8.8.8.8\n"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("config lacks %q", s)
+		}
+	}
+}
+
+// HTTP runs are deterministic, their totals are the sums of their phases, and
+// Video6 is slower than Video4 in TLS and wait in the evening.
+func TestHTTPRuns(t *testing.T) {
+	cfg := demoConfig(t)
+	v4, v6 := newGenerator(cfg.Target("HTTPS/Video4")), newGenerator(cfg.Target("HTTPS/Video6"))
+	ts := int64(1_760_000_100)
+	a := v6.ping(ts)
+	if !reflect.DeepEqual(a, v6.ping(ts)) {
+		t.Error("two runs for the same step differ")
+	}
+	if a.HTTP == nil || a.Loss+len(a.Samples) != 5 || a.HTTP.Status != 200 || a.HTTP.TLS != 0x0304 {
+		t.Fatalf("run %+v, %+v", a, a.HTTP)
+	}
+	var sumTotals, sumPhases uint64
+	for i, v := range a.Samples {
+		sumTotals += uint64(v)
+		for _, p := range a.HTTP.Phases {
+			sumPhases += uint64(p[i])
+		}
+	}
+	if sumTotals != sumPhases {
+		t.Errorf("totals %d µs, phases %d µs", sumTotals, sumPhases)
+	}
+	// 18:00 UTC is evening in the generator's local time, 04:00 is not.
+	medians := func(g generator, hour int) [store.NumPhases]uint32 {
+		var ps []store.Ping
+		for d := range 10 {
+			at := time.Date(2026, 10, 1+d, hour, 0, 0, 0, time.UTC)
+			ps = append(ps, g.ping(at.Unix()))
+		}
+		r := store.Summarize(ps[0].TS, ps, nil)
+		if r.Phases == nil {
+			t.Fatal("no phases")
+		}
+		return *r.Phases
+	}
+	for _, i := range []int{1, 2} {
+		if four, six := medians(v4, 18), medians(v6, 18); six[i] < four[i]*3/2 {
+			t.Errorf("evening phase %d: IPv6 %d µs, IPv4 %d µs", i, six[i], four[i])
+		}
+		if four, six := medians(v4, 4), medians(v6, 4); six[i] > four[i]*3/2 {
+			t.Errorf("night phase %d: IPv6 %d µs, IPv4 %d µs", i, six[i], four[i])
 		}
 	}
 }

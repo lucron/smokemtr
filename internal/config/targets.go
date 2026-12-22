@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"iter"
 	"maps"
+	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // targetKeys are the variables that make sense in the Targets section. Others
@@ -14,7 +17,7 @@ import (
 var targetKeys = []string{
 	"probe", "menu", "title", "remark", "host", "hide", "alerts", "alertee", "slaves",
 	"menuextra", "nomasterpoll", "parents", "trace", "pings", "lookup", "server", "port",
-	"url", "timeout", "packetsize",
+	"url", "timeout", "packetsize", "urlformat", "agent", "extraargs",
 }
 
 // localKeys are not inherited by descendants; every other variable is.
@@ -47,7 +50,14 @@ type Target struct {
 	// The following are set for measured targets only.
 	Probe       *Probe
 	Pings, Step int
-	Unsupported bool // the probe type is not one SmokeMTR can run for pings
+	Unsupported bool // SmokeMTR cannot run the probe: its type, or a bad variable
+	IPv6        bool // measure over IPv6: FPing6, or Curl with extraargs -6
+
+	// URL, Timeout (per request) and Agent ("" for the probe's default) are
+	// set for Curl targets only; see HTTP.
+	URL     string
+	Timeout time.Duration
+	Agent   string
 
 	// Trace is the effective value of "trace": "" if never set, "none" if
 	// traces are off, otherwise the name of an MTR probe (TraceProbe).
@@ -58,6 +68,10 @@ type Target struct {
 // Measured reports whether the target has a host of its own to measure, as
 // opposed to a group or a multi-host graph.
 func (t *Target) Measured() bool { return t.Host != "" && t.HostRefs == nil }
+
+// HTTP reports whether the target is measured with HTTP requests (probe type
+// Curl) instead of pings.
+func (t *Target) HTTP() bool { return t.Probe != nil && t.Probe.Type == httpType }
 
 // All iterates over the target and its descendants in tree order (parents
 // before children, in file order).
@@ -202,4 +216,77 @@ func (b *builder) measure(t *Target) {
 	if n, err := strconv.Atoi(t.Eff["pings"]); err == nil && n > 0 {
 		t.Pings = n
 	}
+	t.IPv6 = t.Probe.Type == "FPing6"
+	if t.HTTP() {
+		b.curl(t)
+	}
+}
+
+// SmokePing's Curl defaults, and the longest accepted timeout in seconds,
+// which keeps the durations of a run from overflowing.
+const (
+	defaultURLFormat   = "http://%host%/"
+	defaultHTTPTimeout = 10
+	maxHTTPTimeout     = 3600
+)
+
+// curlVar returns a variable of a Curl target, the target's value over the
+// probe's as in SmokePing, and where it is set: the position of the node, for
+// warnings.
+func curlVar(t *Target, key string) (string, Pos) {
+	for n := t; n != nil; n = n.Parent {
+		if v, ok := n.Vars[key]; ok {
+			return v, n.Pos
+		}
+	}
+	return t.Probe.Vars[key], t.Probe.Pos
+}
+
+// curl sets the fields of a Curl target. Bad values make it unsupported, not
+// the config invalid: SmokePing's Curl accepts more than this probe does.
+func (b *builder) curl(t *Target) {
+	args, pos := curlVar(t, "extraargs")
+	var ignored []string
+	for _, a := range strings.Fields(args) {
+		switch a {
+		case "-4", "--ipv4":
+			t.IPv6 = false
+		case "-6", "--ipv6":
+			t.IPv6 = true
+		default:
+			ignored = append(ignored, a)
+		}
+	}
+	if ignored != nil {
+		b.warnOnce(pos, "extraargs %q ignored, only -4 and -6 are supported", strings.Join(ignored, " "))
+	}
+
+	t.Agent, _ = curlVar(t, "agent")
+
+	timeout := defaultHTTPTimeout
+	if v, pos := curlVar(t, "timeout"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxHTTPTimeout {
+			b.warnOnce(pos, "timeout %q: want 1 to %d seconds, targets are unsupported", v, maxHTTPTimeout)
+			t.Unsupported = true
+		}
+		timeout = n
+	}
+	t.Timeout = time.Duration(timeout) * time.Second
+
+	format, pos := curlVar(t, "urlformat")
+	if format == "" {
+		format = defaultURLFormat
+	}
+	host := t.Host
+	if a, err := netip.ParseAddr(host); err == nil && a.Is6() {
+		host = "[" + host + "]"
+	}
+	s := strings.ReplaceAll(format, "%host%", host)
+	if u, err := url.Parse(s); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" {
+		b.warnOnce(pos, "urlformat %q: not an http or https URL with a host, targets are unsupported", format)
+		t.Unsupported = true
+		return
+	}
+	t.URL = s
 }

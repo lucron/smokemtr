@@ -1,7 +1,7 @@
 // Package sched runs the probes of the measured targets once per step and
-// stores the results: a ping run of FPing and FPing6 targets and, where the
-// target has a trace probe, an mtr trace under the same step timestamp. The other
-// probe types are not implemented yet.
+// stores the results: a ping run of FPing and FPing6 targets or an HTTP run of
+// Curl targets and, where the target has a trace probe, an mtr trace under the
+// same step timestamp. The other probe types are not implemented yet.
 package sched
 
 import (
@@ -13,6 +13,7 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,9 @@ type PingFunc func(ctx context.Context, host string, o probe.PingOptions) (probe
 // TraceFunc runs one trace to an address literal, as mtr.Run.
 type TraceFunc func(ctx context.Context, addr string, o mtr.Options) (mtr.Result, error)
 
+// HTTPFunc runs one HTTP run to an address, as probe.HTTP.
+type HTTPFunc func(ctx context.Context, ip net.IP, o probe.HTTPOptions) (probe.HTTPResult, error)
+
 // ResolveFunc resolves a host name, as probe.Resolve.
 type ResolveFunc func(ctx context.Context, host string, v6 bool) (net.IP, error)
 
@@ -47,8 +51,9 @@ type Scheduler struct {
 	Concurrency int // runs at once; DefaultConcurrency if 0
 
 	// Interval and Timeout of the pings; the probe's defaults (1 s) if 0. Set
-	// by tests to keep runs short. They do not apply to traces: mtr's
-	// interval is fixed.
+	// by tests to keep runs short. Interval also spaces HTTP requests, whose
+	// timeout is the target's. They do not apply to traces: mtr's interval is
+	// fixed.
 	Interval, Timeout time.Duration
 
 	// TraceTime replaces mtr.Options.Duration, the run window reserved for a
@@ -58,6 +63,7 @@ type Scheduler struct {
 
 	Resolve ResolveFunc      // probe.Resolve if nil
 	Ping    PingFunc         // probe.Ping if nil
+	HTTP    HTTPFunc         // probe.HTTP if nil
 	Trace   TraceFunc        // mtr.Run if nil
 	Now     func() time.Time // time.Now if nil
 }
@@ -66,13 +72,14 @@ type Scheduler struct {
 type job struct {
 	t      *config.Target
 	id     int64
-	opts   probe.PingOptions
-	trace  *mtr.Options  // nil if the target has no trace
-	step   int64         // seconds
-	traceT time.Duration // run window and time limit of the trace
-	run    time.Duration // longest duration of a run: ping, trace and resolving
-	offset time.Duration // start of the run after the step's beginning
-	last   int64         // the last stored or skipped step, 0 if none
+	opts   probe.PingOptions  // of an HTTP job only Count and IPv6 are used
+	http   *probe.HTTPOptions // nil for pings
+	trace  *mtr.Options       // nil if the target has no trace
+	step   int64              // seconds
+	traceT time.Duration      // run window and time limit of the trace
+	run    time.Duration      // longest duration of a run: ping or HTTP, trace and resolving
+	offset time.Duration      // start of the run after the step's beginning
+	last   int64              // the last stored or skipped step, 0 if none
 }
 
 // Run measures until ctx is done. It returns an error only if it cannot
@@ -83,6 +90,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 	if s.Ping == nil {
 		s.Ping = probe.Ping
+	}
+	if s.HTTP == nil {
+		s.HTTP = probe.HTTP
 	}
 	if s.Resolve == nil {
 		s.Resolve = probe.Resolve
@@ -121,25 +131,15 @@ func (s *Scheduler) jobs(ctx context.Context) ([]*job, error) {
 	var jobs []*job
 	skipped := map[string]int{}
 	for t := range s.Config.Measured() {
-		if t.Probe == nil || !t.Probe.CanPing() {
+		if t.Probe == nil || t.Unsupported {
 			skipped[probeType(t)]++
 			continue
 		}
-		o, err := probe.PingOptions{
-			Count: t.Pings, Interval: s.Interval, Timeout: s.Timeout, IPv6: t.Probe.Type == "FPing6",
-		}.Resolved()
-		if err != nil {
+		j := &job{t: t, step: int64(t.Step)}
+		if err := s.probeOptions(j); err != nil {
 			s.Log.Warn("target not measured", "target", t.Path, "err", err)
 			skipped[probeType(t)]++
 			continue
-		}
-		id, err := s.Store.PutTarget(ctx, t.Path, t.Host)
-		if err != nil {
-			return nil, err
-		}
-		last, ok, err := s.Store.LastPing(ctx, id)
-		if err != nil {
-			return nil, err
 		}
 		to, err := s.traceOptions(t)
 		if err != nil {
@@ -147,10 +147,24 @@ func (s *Scheduler) jobs(ctx context.Context) ([]*job, error) {
 		}
 		// A twentieth of the step is left for resolving the host.
 		step := time.Duration(t.Step) * time.Second
-		j := &job{t: t, id: id, opts: o, trace: to, step: int64(t.Step), run: o.Duration() + step/20}
+		j.trace, j.run = to, j.run+step/20
 		if to != nil {
 			j.traceT = cmp.Or(s.TraceTime, to.Duration())
 			j.run += j.traceT
+		}
+		// HTTP requests may each take a long timeout: such a run would never
+		// fit its step and so never start.
+		if j.http != nil && j.run >= step {
+			s.Log.Warn("target not measured: the longest run does not fit the step; lower pings or timeout",
+				"target", t.Path, "run", j.run, "step", step)
+			continue
+		}
+		if j.id, err = s.Store.PutTarget(ctx, t.Path, t.Host); err != nil {
+			return nil, err
+		}
+		last, ok, err := s.Store.LastPing(ctx, j.id)
+		if err != nil {
+			return nil, err
 		}
 		if ok {
 			j.last = last.Unix()
@@ -162,6 +176,26 @@ func (s *Scheduler) jobs(ctx context.Context) ([]*job, error) {
 		s.Log.Info("targets not measured yet", "probe", typ, "targets", n)
 	}
 	return jobs, nil
+}
+
+// probeOptions sets the options of the job's ping or HTTP run, and j.run to
+// that run's longest duration.
+func (s *Scheduler) probeOptions(j *job) error {
+	t := j.t
+	o, err := probe.PingOptions{Count: t.Pings, Interval: s.Interval, Timeout: s.Timeout, IPv6: t.IPv6}.Resolved()
+	if err != nil {
+		return err
+	}
+	j.opts, j.run = o, o.Duration()
+	if !t.HTTP() {
+		return nil
+	}
+	h, err := probe.HTTPOptions{URL: t.URL, Count: t.Pings, Interval: s.Interval, Timeout: t.Timeout, Agent: t.Agent}.Resolved()
+	if err != nil {
+		return err
+	}
+	j.http, j.run = &h, h.Duration()
+	return nil
 }
 
 // traceOptions returns the options of the target's trace from the variables
@@ -176,7 +210,7 @@ func (s *Scheduler) traceOptions(t *config.Target) (*mtr.Options, error) {
 	if p := strings.ToLower(v["protocol"]); p != "" && p != "icmp" {
 		return nil, fmt.Errorf("protocol %s: only icmp is supported", p)
 	}
-	o := mtr.Options{IPv6: t.Probe.Type == "FPing6"}
+	o := mtr.Options{IPv6: t.IPv6}
 	for _, f := range []struct {
 		name string
 		to   *int
@@ -265,7 +299,7 @@ func (s *Scheduler) loop(ctx context.Context, j *job, sem chan struct{}) {
 	}
 }
 
-// measure runs the ping and the trace of step ts and stores them, both under
+// measure runs the ping or HTTP run and the trace of step ts and stores them, both under
 // the step's timestamp. The host is resolved once, so that both go to the
 // same address. The caller holds a slot of the semaphore.
 func (s *Scheduler) measure(ctx context.Context, log *slog.Logger, j *job, ts int64) {
@@ -277,29 +311,31 @@ func (s *Scheduler) measure(ctx context.Context, log *slog.Logger, j *job, ts in
 	if ctx.Err() != nil {
 		return
 	}
-	p := store.Ping{TS: time.Unix(ts, 0), Loss: j.opts.Count}
+	at := time.Unix(ts, 0)
 	if err != nil {
-		// Unreachable as far as anyone can tell: every ping lost, no trace.
-		log.Warn("ping run", "err", fmt.Errorf("%w: %w", probe.ErrResolve, err))
+		// Unreachable as far as anyone can tell: every ping or request lost,
+		// no trace.
+		p := store.Ping{TS: at, Loss: j.opts.Count}
+		kind := "ping run"
+		if j.http != nil {
+			p.HTTP, kind = &store.HTTPRun{}, "http run"
+		}
+		log.Warn(kind, "err", fmt.Errorf("%w: %w", probe.ErrResolve, err))
 		s.addPing(ctx, log, j, p)
 		return
 	}
 	host := ip.String()
 
-	r, err := s.Ping(ctx, host, j.opts)
-	if ctx.Err() != nil {
-		return // a cut-short run is not stored
+	var p store.Ping
+	var ok bool
+	if j.http != nil {
+		p, ok = s.httpRun(ctx, log, j, ip, at)
+	} else {
+		p, ok = s.pingRun(ctx, log, j, host, at)
 	}
-	switch {
-	case err != nil:
-		// Our own fault (socket, options): no data for this step, and the
-		// trace would most likely fail the same way.
-		log.Error("ping run", "err", err)
+	if !ok {
 		return
-	case r.SendErr != nil:
-		log.Warn("ping run", "sent", r.Sent, "lost", r.Loss(), "send_err", r.SendErr)
 	}
-	p.Loss, p.Samples = r.Loss(), r.Samples()
 	s.addPing(ctx, log, j, p)
 	if j.trace == nil {
 		return
@@ -319,6 +355,61 @@ func (s *Scheduler) measure(ctx context.Context, log *slog.Logger, j *job, ts in
 	if err := s.Store.AddTrace(ctx, j.id, storeTrace(p.TS, tr)); err != nil && ctx.Err() == nil {
 		log.Error("storing trace", "err", err)
 	}
+}
+
+// pingRun pings host. It returns false if there is nothing to store: a
+// cut-short run, or our own fault (socket, options), which leaves no data for
+// the step; the trace would most likely fail the same way.
+func (s *Scheduler) pingRun(ctx context.Context, log *slog.Logger, j *job, host string, at time.Time) (store.Ping, bool) {
+	r, err := s.Ping(ctx, host, j.opts)
+	switch {
+	case ctx.Err() != nil:
+		return store.Ping{}, false
+	case err != nil:
+		log.Error("ping run", "err", err)
+		return store.Ping{}, false
+	case r.SendErr != nil:
+		log.Warn("ping run", "sent", r.Sent, "lost", r.Loss(), "send_err", r.SendErr)
+	}
+	return store.Ping{TS: at, Loss: r.Loss(), Samples: r.Samples()}, true
+}
+
+// httpRun is pingRun for HTTP requests to ip.
+func (s *Scheduler) httpRun(ctx context.Context, log *slog.Logger, j *job, ip net.IP, at time.Time) (store.Ping, bool) {
+	r, err := s.HTTP(ctx, ip, *j.http)
+	switch {
+	case ctx.Err() != nil:
+		return store.Ping{}, false
+	case err != nil:
+		log.Error("http run", "err", err)
+		return store.Ping{}, false
+	}
+	p := httpPing(at, r)
+	if r.Err != nil {
+		log.Warn("http run", "sent", r.Sent, "lost", p.Loss, "status", r.Status, "err", r.Err)
+	}
+	return p, true
+}
+
+// httpPing converts an HTTP result for the store: each phase rounded to µs,
+// the total of a request the sum of its rounded phases, everything sorted.
+func httpPing(at time.Time, r probe.HTTPResult) store.Ping {
+	h := &store.HTTPRun{Status: r.Status, TLS: r.TLS}
+	samples := make([]uint32, len(r.Timings))
+	for k, t := range r.Timings {
+		var total uint64
+		for i, d := range [store.NumPhases]time.Duration{t.Connect, t.TLS, t.Wait, t.Body} {
+			us := micros(d)
+			h.Phases[i] = append(h.Phases[i], us)
+			total += uint64(us)
+		}
+		samples[k] = uint32(min(total, math.MaxUint32))
+	}
+	slices.Sort(samples)
+	for _, v := range h.Phases {
+		slices.Sort(v)
+	}
+	return store.Ping{TS: at, Loss: r.Sent - len(r.Timings), Samples: samples, HTTP: h}
 }
 
 func (s *Scheduler) addPing(ctx context.Context, log *slog.Logger, j *job, p store.Ping) {

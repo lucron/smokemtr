@@ -48,6 +48,10 @@ type Rollup struct {
 	Loss     int       // pings without an answer
 	MedianUS uint32    // median of the pooled RTTs in µs; 0 if all pings were lost
 
+	// Phases are the medians of the phases of the pooled successful HTTP
+	// requests in µs; nil if there was none.
+	Phases *[NumPhases]uint32
+
 	// Quantiles are round(received / Runs) values in µs of the pooled RTTs,
 	// ascending: the bucket drawn like one run of round(Sent / Runs) pings.
 	Quantiles []uint32
@@ -84,6 +88,8 @@ func roundDiv(a, b int) int {
 //     Quantiles has k values: value q, 0 ≤ q < k, is the sample at index
 //     min(n−1, floor((2q+1)·n / (2k))). A bucket in which every ping was lost
 //     has none.
+//   - Phases pools each phase of the HTTP runs on its own and takes the
+//     sample at index n/2 of each, like MedianUS.
 //   - Paths counts the traces per PathID, which every trace must have (as
 //     Traces returns them).
 //   - Hops belong to the dominant path: the addresses are the path's and the
@@ -97,10 +103,22 @@ func roundDiv(a, b int) int {
 func Summarize(ts time.Time, pings []Ping, traces []Trace) Rollup {
 	r := Rollup{TS: ts, Runs: len(pings)}
 	var pool []uint32
+	var phases HTTPRun
 	for _, p := range pings {
 		r.Sent += p.Loss + len(p.Samples)
 		r.Loss += p.Loss
 		pool = append(pool, p.Samples...)
+		if p.HTTP != nil {
+			for i, v := range p.HTTP.Phases {
+				phases.Phases[i] = append(phases.Phases[i], v...)
+			}
+		}
+	}
+	for _, v := range phases.Phases {
+		slices.Sort(v)
+	}
+	if m, ok := phases.Medians(); ok {
+		r.Phases = &m
 	}
 	slices.Sort(pool)
 	n := len(pool)
@@ -239,8 +257,8 @@ func decodePathMix(b []byte) ([]PathCount, error) {
 }
 
 const insertRollupSQL = `
-INSERT INTO rollups (target_id, res, ts, runs, sent, loss, median_us, quantiles, path_mix, path_id, hopstats)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+INSERT INTO rollups (target_id, res, ts, runs, sent, loss, median_us, quantiles, path_mix, path_id, hopstats, phases)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // insertRollup stores a rollup with the statement of insertRollupSQL.
 func insertRollup(ctx context.Context, st *sql.Stmt, targetID int64, res time.Duration, r Rollup) error {
@@ -253,8 +271,12 @@ func insertRollup(ctx context.Context, st *sql.Stmt, targetID int64, res time.Du
 		pathID = sql.NullInt64{Int64: r.Paths[0].PathID, Valid: true}
 		stats = encodeHopStats(r.Hops)
 	}
+	var phases []byte // NULL without successful HTTP requests
+	if r.Phases != nil {
+		phases = encodeSamples(r.Phases[:])
+	}
 	_, err := st.ExecContext(ctx, targetID, int64(res/time.Second), r.TS.Unix(), r.Runs, r.Sent, r.Loss,
-		median, encodeSamples(r.Quantiles), encodePathMix(r.Paths), pathID, stats)
+		median, encodeSamples(r.Quantiles), encodePathMix(r.Paths), pathID, stats, phases)
 	return err
 }
 
@@ -303,6 +325,8 @@ func (r Rollup) validate(ctx context.Context, q querier, res time.Duration, hopC
 		return fmt.Errorf("%d quantiles of %d received pings", len(r.Quantiles), r.Sent-r.Loss)
 	case !slices.IsSorted(r.Quantiles):
 		return errors.New("quantiles not sorted")
+	case r.Phases != nil && r.Loss == r.Sent:
+		return errors.New("phases without a received ping")
 	case len(r.Paths) == 0 && r.Hops != nil:
 		return errors.New("hops without paths")
 	}
@@ -347,7 +371,7 @@ func (s *Store) Rollups(ctx context.Context, targetID int64, res time.Duration, 
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
-SELECT r.ts, r.runs, r.sent, r.loss, coalesce(r.median_us, 0), r.quantiles, r.path_mix, r.path_id, r.hopstats, p.hops
+SELECT r.ts, r.runs, r.sent, r.loss, coalesce(r.median_us, 0), r.quantiles, r.path_mix, r.path_id, r.hopstats, p.hops, r.phases
 FROM rollups r LEFT JOIN paths p ON p.id = r.path_id
 WHERE r.target_id = ? AND r.res = ? AND r.ts >= ? AND r.ts < ?
 ORDER BY r.ts`, targetID, int64(res/time.Second), from.Unix(), to.Unix())
@@ -359,15 +383,24 @@ ORDER BY r.ts`, targetID, int64(res/time.Second), from.Unix(), to.Unix())
 	for rows.Next() {
 		var ts int64
 		var median int64
-		var quantiles, mix, stats, path []byte
+		var quantiles, mix, stats, path, phases []byte
 		var pathID sql.NullInt64
 		var r Rollup
-		if err := rows.Scan(&ts, &r.Runs, &r.Sent, &r.Loss, &median, &quantiles, &mix, &pathID, &stats, &path); err != nil {
+		if err := rows.Scan(&ts, &r.Runs, &r.Sent, &r.Loss, &median, &quantiles, &mix, &pathID, &stats, &path, &phases); err != nil {
 			return nil, err
 		}
 		r.TS, r.MedianUS = time.Unix(ts, 0), uint32(median)
 		if err := r.decode(quantiles, mix, pathID, stats, path); err != nil {
 			return nil, fmt.Errorf("rollup at %d: %w", ts, err)
+		}
+		if phases != nil {
+			if len(phases) != 4*NumPhases {
+				return nil, fmt.Errorf("rollup at %d: phases blob of %d bytes, want %d", ts, len(phases), 4*NumPhases)
+			}
+			r.Phases = new([NumPhases]uint32)
+			for i := range r.Phases {
+				r.Phases[i] = binary.LittleEndian.Uint32(phases[4*i:])
+			}
 		}
 		rs = append(rs, r)
 	}

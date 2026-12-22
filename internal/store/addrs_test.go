@@ -63,8 +63,8 @@ func TestMigrateV2(t *testing.T) {
 
 	s := open(t, path)
 	var v int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil || v != Version || v != 4 {
-		t.Fatalf("user_version %d, %v; want 4", v, err)
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil || v != Version || v != 5 {
+		t.Fatalf("user_version %d, %v; want 5", v, err)
 	}
 	from, to := time.Unix(0, 0), time.Unix(1<<40, 0)
 	ps, err := s.Pings(ctx, 7, from, to)
