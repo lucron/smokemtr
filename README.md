@@ -10,6 +10,8 @@ Monitoring, traces, route changes and long-range graphs work. Not implemented ye
 
 - **Status overview:** current latency and loss, 30-hour sparklines, current AS path and recent route changes, grouped by target.
 - **Latency history:** 3-hour and 30-hour graphs from raw samples, plus 10-day and 360-day graphs from hourly and daily rollups.
+- **Load times:** HTTP(S) targets with connect, TLS, first byte and body as stacked areas.
+- **Comparison:** several targets in one graph, for example a host over IPv4 and IPv6, by total time or by phase.
 - **Traces through time:** hover a graph to see the stored trace for that point. Click to pin it, use ←/→ to step through time and Esc to release it.
 - **Route changes:** coloured AS-path ribbons and a change table distinguish AS-path changes from new router addresses, accounting for known ECMP alternatives.
 - **Small pages:** server-rendered HTML, plain CSS and vanilla JavaScript drawing on canvas. Navigation and the status overview work without JavaScript. No external fonts, scripts or services are loaded by pages; light and dark themes follow the system setting.

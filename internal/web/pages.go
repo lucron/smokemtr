@@ -51,8 +51,12 @@ type nodeView struct {
 	// Targets only.
 	Host, Probe, Every, Trace string
 	Pings                     int
-	IsMulti                   bool // a multi-host graph
-	Multi                     int  // targets of a multi-host graph
+	IsMulti                   bool         // a multi-host graph
+	Multi                     int          // targets of a multi-host graph
+	Metric                    string       // what it shows of HTTP targets
+	Metrics                   []metricView // to choose from; empty without HTTP targets
+	URL, Family               string       // HTTP targets: the URL and "IPv4" or "IPv6"
+	HTTP                      bool         // an HTTP target, or a group with one
 	Unsupported               bool
 	Changes                   *changeTable // traced targets
 	// Groups only.
@@ -154,6 +158,12 @@ func hopList(hs []route.Hop) string {
 	return b.String()
 }
 
+// metricView is a link of the metric choice of a multi-host graph.
+type metricView struct {
+	Label, URL string
+	Cur        bool
+}
+
 type childView struct {
 	Key, Menu, URL, Host string
 	Group, Multi         bool
@@ -221,7 +231,15 @@ func (s *Server) node(w http.ResponseWriter, r *http.Request, t *config.Target) 
 		d.Kind = "target"
 		v.Host, v.Pings, v.Every = t.Host, t.Pings, every(t.Step)
 		v.Unsupported = t.Unsupported && !s.opts.Demo
-		v.IsMulti, v.Multi = t.HostRefs != nil, len(s.members(t))
+		if v.IsMulti = t.HostRefs != nil; v.IsMulti {
+			s.multiView(v, t, r.URL.Query().Get("metric"))
+		}
+		if t.HTTP() {
+			v.HTTP, v.URL, v.Family = true, t.URL, "IPv4"
+			if t.IPv6 {
+				v.Family = "IPv6"
+			}
+		}
 		if t.Probe != nil {
 			v.Probe = t.Probe.Type
 		}
@@ -250,6 +268,7 @@ func (s *Server) node(w http.ResponseWriter, r *http.Request, t *config.Target) 
 		} else if !c.Measured() {
 			continue
 		}
+		v.HTTP = v.HTTP || c.Children == nil && c.HTTP()
 		if cv.Traced {
 			cv.Route, cv.ASPath = s.currentRoute(r, c)
 		}

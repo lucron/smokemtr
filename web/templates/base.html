@@ -25,5 +25,7 @@
 
 {{define "losskey"}}<div class="key"><span class="muted">loss per 20 pings</span><span><span class="sw l0"></span>0</span><span><span class="sw l1"></span>1</span><span><span class="sw l2"></span>2</span><span><span class="sw l3"></span>3</span><span><span class="sw l4"></span>4–9</span><span><span class="sw l5"></span>10–18</span><span><span class="sw l6"></span>19–20</span></div>{{end}}
 
+{{define "phasekey"}}<div class="key"><span class="muted">median time for</span><span><span class="sw p0"></span>connect</span><span><span class="sw p1"></span>TLS</span><span><span class="sw p2"></span>first byte</span><span><span class="sw p3"></span>body</span></div>{{end}}
+
 {{/* An AS path by its letter and colour (routeRef). */}}
 {{define "routeref"}}{{if .Letter}}<span class="sw {{.Class}}"></span><b>{{.Letter}}</b>{{else}}—{{end}}{{end}}

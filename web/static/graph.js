@@ -5,7 +5,8 @@
 // /api/trace. The 10d and 360d graphs draw hourly and daily buckets: the
 // ribbon stacks a bucket's AS path mix, the trace is the dominant path's. Click pins a step; on a target page the URL then links
 // to it (?pin=<range>,<unix time>), ←/→ step, Esc releases.
-// Multi-host graphs (data-multi) draw one median line per target from
+// HTTP targets have their phases as stacked areas under the smoke.
+// Multi-host graphs (data-multi, naming the metric) draw one median line per target from
 // /api/multi and a table of the lines instead of the legend.
 'use strict';
 (function () {
@@ -87,6 +88,7 @@
       if (j.medians) d.med = j.medians[i] === null ? NaN : j.medians[i] / 1000;
       d.lf = j.lost ? j.lost[i][0] / j.lost[i][1] : d.loss / d.n;
       if (j.mix) d.mix = j.mix[i];
+      if (j.phases) { d.ph = j.phases[i] && j.phases[i].map(v => v / 1000); d.ans = j.answers && j.answers[i]; }
       return d;
     });
     const got = pts.filter(d => d.s.length);
@@ -98,7 +100,7 @@
     const yt = [];
     for (let v = st; v <= ymax + 1e-9; v += st) yt.push(v);
     const t0 = j.start, t1 = j.start + pts.length * j.step;
-    return {S: j.step, t0, t1, pts, ymax, yt, xt: ticks(t0, t1, rid), bucket: !!j.lost, aspaths: j.aspaths || []};
+    return {S: j.step, t0, t1, pts, ymax, yt, xt: ticks(t0, t1, rid), bucket: !!j.lost, http: !!j.phases, aspaths: j.aspaths || []};
   }
 
   // decodeMulti turns an /api/multi answer into the shape of decode: pts is
@@ -169,19 +171,22 @@
   function multiTable(g, t) {
     const {lines, digits} = g.ser, ms = v => isFinite(v) ? v < 100 ? v.toFixed(digits) : String(Math.round(v)) : '—';
     const pct = v => (v && v < 1 ? v.toFixed(2) : v.toFixed(v % 1 ? 1 : 0)) + '\u00a0%';
-    const tab = el('table', 'ml'), head = el('tr');
+    const tab = el('table', 'ml'), head = el('tr'), ph = t === undefined && lines.some(l => l.phases);
     for (const h of t === undefined ? ['ms', 'now', 'avg', 'min', 'max', 'loss'] : ['', 'ms', 'loss']) head.append(el('th', '', h));
+    if (ph) PHASES.forEach((p, k) => head.append(el('th', k ? '' : 'sep', 'avg ' + p)));
     tab.append(head);
     lines.forEach((l, k) => {
       const row = el('tr'), name = el('td');
       name.append(swatch(l), t === undefined ? el('a', '', l.menu) : l.menu);
       row.append(name);
       let cells;
+      const more = [];
       if (t === undefined) {
         name.lastChild.href = targetURL(l.key);
         const v = l.v.filter(isFinite), p = l.loss.filter(x => x !== null), sum = a => a.reduce((x, y) => x + y, 0);
         let last = l.v.length - 1;
         while (last > 0 && l.loss[last] === null) last--; // the current step has no run yet
+        if (ph) for (let k = 0; k < 4; k++) more.push(l.phases ? ms(l.phases[k] / 1000) : '');
         cells = [ms(l.v[last]), ms(v.length ? sum(v) / v.length : NaN), ms(Math.min(...v)), ms(Math.max(...v)), p.length ? pct(sum(p) / p.length) : '—'];
         row.addEventListener('mouseenter', () => { g.hi = k; draw(g); });
         row.addEventListener('mouseleave', () => { g.hi = undefined; draw(g); });
@@ -190,17 +195,21 @@
         cells = p === null || p === undefined ? ['—', ''] : [ms(l.v[i]), pct(p)];
       }
       for (const x of cells) row.append(el('td', '', x));
+      more.forEach((x, k) => row.append(el('td', k ? '' : 'sep', x)));
       tab.append(row);
     });
     return tab;
   }
+
+  // Phases of an HTTP request, in the order of the API.
+  const PHASES = ['connect', 'TLS', 'first byte', 'body'];
 
   let PIN = null;
   const page = document.body ? document.body.dataset.page : '';
 
   function Graph(wrap) {
     const g = {wrap, key: wrap.dataset.target, rid: wrap.dataset.range, h: +wrap.dataset.h || 120, hover: -1, ser: null,
-      traced: 'trace' in wrap.dataset, multi: 'multi' in wrap.dataset, wait: 0};
+      traced: 'trace' in wrap.dataset, multi: wrap.dataset.multi, wait: 0};
     g.cv = el('canvas');
     g.tip = el('div', 'tip');
     g.tip.hidden = true;
@@ -231,7 +240,7 @@
   }
 
   function load(g) {
-    fetch('/api/' + (g.multi ? 'multi' : 'series') + '?' + new URLSearchParams({target: g.key, range: g.rid}))
+    fetch('/api/' + (g.multi ? 'multi' : 'series') + '?' + new URLSearchParams({target: g.key, range: g.rid, ...g.multi && {metric: g.multi}}))
       .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
       .then(j => {
         if (g.multi && !j.series.length) throw new Error('this graph names no measured target');
@@ -299,6 +308,18 @@
       if (xx - lw / 2 > L && xx + lw / 2 < L + PW && xx - lw / 2 > lastX + 8) { c.fillText(lab, xx, T + PH + RIB + 5); lastX = xx + lw / 2; }
     }
     if (g.multi) drawLines(g, c, y, L, T, PW, PH);
+    // Phases, stacked from the baseline: connect, TLS, first byte, body.
+    c.globalAlpha = .45;
+    for (let k = 0; k < 4 && g.ser.http; k++) {
+      c.fillStyle = scol(k);
+      pts.forEach((d, i) => {
+        if (!d.ph) return;
+        // Whole pixels without a minimum width: overlaps would show as stripes.
+        const b = d.ph.slice(0, k).reduce((x, y) => x + y, 0), x = Math.round(L + i * bw), a = y(b + d.ph[k]);
+        c.fillRect(x, a, Math.round(L + (i + 1) * bw) - x, y(b) - a);
+      });
+    }
+    c.globalAlpha = 1;
     // Smoke: each pair of samples from the outside in adds one layer, so the
     // densest band is the middle of the distribution. Full loss: a red column.
     for (let i = 0; i < n && !g.multi; i++) {
@@ -398,6 +419,13 @@
       const loss = g.ser.bucket ? (d.lf * 100).toFixed(d.lf && d.lf < .01 ? 2 : 1) + ' %' : d.loss + '/' + d.n;
       body.append('median ', el('b', '', fms(d.med) + ' ms'), ' · loss ', el('b', '', loss));
       if (d.loss) { const sw = el('span', 'sw l' + lossIdx(d.loss, d.n)); body.append(' ', sw); }
+      if (d.ph) {
+        const line = el('div');
+        d.ph.forEach((v, k) => line.append(k ? ' · ' : '', el('span', 'sw p' + k), PHASES[k] + ' ', el('b', '', fms(v))));
+        line.append(' ms');
+        body.append(line);
+      }
+      if (d.ans) body.append(el('div', 'muted', (d.ans[0] ? 'HTTP ' + d.ans[0] : 'no answer') + (d.ans[1] ? ' · TLS 1.' + (d.ans[1] - 0x301) : '')));
     }
     const hint = el('div', 'hint muted', PIN === g ? 'Pinned: ←/→ step · Esc or click to release · ' : 'Click to pin');
     if (PIN === g) {
@@ -524,6 +552,7 @@
   // legend: the medians' average, max, min, latest and standard deviation,
   // and the loss average, max and latest, as SmokePing prints them.
   function legend(ser) {
+    const [med, lost] = ser.http ? ['median load time ', 'failed '] : ['median rtt ', 'packet loss '];
     const m = ser.pts.filter(d => isFinite(d.med)).map(d => d.med);
     const seen = ser.pts.filter(d => !d.none);
     if (!seen.length) return [el('span', '', 'No data in this range.')];
@@ -533,22 +562,23 @@
     const lp = seen.map(d => d.lf * 100);
     const lavg = lp.reduce((a, b) => a + b, 0) / lp.length;
     return [
-      'median rtt ', el('b', '', isFinite(avg) ? fms(avg) + '\u00a0ms' : '—'), '\u00a0avg · ' + fms(m.length ? Math.max(...m) : NaN) + '\u00a0max · ' +
+      med, el('b', '', isFinite(avg) ? fms(avg) + '\u00a0ms' : '—'), '\u00a0avg · ' + fms(m.length ? Math.max(...m) : NaN) + '\u00a0max · ' +
         fms(m.length ? Math.min(...m) : NaN) + '\u00a0min · ' + fms(lastSeen.med) + '\u00a0now · ' + fms(sd) + '\u00a0sd',
-      el('span', 'loss', 'packet loss '),
+      el('span', 'loss', lost),
     ].concat([el('b', '', lavg.toFixed(2) + '\u00a0%'), '\u00a0avg · ' + Math.max(...lp).toFixed(0) + '\u00a0%\u00a0max · ' + lp[lp.length - 1].toFixed(0) + '\u00a0%\u00a0now']);
   }
 
   // On a target page the URL follows the pinned point, so it can be shared.
   // pinHref links to a point on its target page: /target/<key>?pin=<range>,<t>.
+  const metricArg = g => g.multi && g.multi !== 'total' ? 'metric=' + g.multi + '&' : '';
   const targetURL = key => '/target/' + key.split('/').map(encodeURIComponent).join('/');
   function pinHref(g, i) {
-    return targetURL(g.key) + '?pin=' + g.rid + ',' + g.ser.pts[i].t;
+    return targetURL(g.key) + '?' + metricArg(g) + 'pin=' + g.rid + ',' + g.ser.pts[i].t;
   }
   function setPinURL(g, i) {
     if (page !== 'target') return;
-    const q = i >= 0 ? '?pin=' + g.rid + ',' + g.ser.pts[i].t : '';
-    try { history.replaceState(null, '', location.pathname + q); } catch (e) { /* ignore */ }
+    const q = metricArg(g) + (i >= 0 ? 'pin=' + g.rid + ',' + g.ser.pts[i].t : '');
+    try { history.replaceState(null, '', location.pathname + (q && '?' + q.replace(/&$/, ''))); } catch (e) { /* ignore */ }
   }
   function pin(g, i) {
     PIN = g; g.hover = i; g.tip.classList.add('pin');

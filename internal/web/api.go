@@ -85,7 +85,15 @@ type series struct {
 	Lost    [][]int   `json:"lost,omitempty"`
 	ASPaths [][]int   `json:"aspaths,omitempty"`
 	Mix     [][]int   `json:"mix,omitempty"`
+
+	// HTTP targets only: per point the median of each phase in µs (connect,
+	// TLS, first byte, body; null without a successful request) and, for raw
+	// runs, the [status, TLS version] of the last answer.
+	Phases  []*phases `json:"phases,omitempty"`
+	Answers [][]int   `json:"answers,omitempty"`
 }
+
+type phases = [store.NumPhases]uint32
 
 func (s *Server) apiSeries(w http.ResponseWriter, r *http.Request) {
 	if !s.hasData(w) {
@@ -119,6 +127,9 @@ func (s *Server) apiSeries(w http.ResponseWriter, r *http.Request) {
 		s.apiFail(w, err)
 		return
 	}
+	if t.HTTP() {
+		out.Phases, out.Answers = make([]*phases, n), make([][]int, n)
+	}
 	if ok {
 		ps, err := s.opts.Store.Pings(r.Context(), id, time.Unix(start, 0), time.Unix(end+step, 0))
 		if err != nil {
@@ -135,6 +146,12 @@ func (s *Server) apiSeries(w http.ResponseWriter, r *http.Request) {
 				prev = int64(v)
 			}
 			out.Points[i] = pt
+			if p.HTTP != nil && t.HTTP() {
+				if m, ok := p.HTTP.Medians(); ok {
+					out.Phases[i] = &m
+				}
+				out.Answers[i] = []int{p.HTTP.Status, int(p.HTTP.TLS)}
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, "max-age=30", out)

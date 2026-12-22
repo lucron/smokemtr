@@ -109,3 +109,8 @@ menu  = wikipedia.org (IPv6)
 title = wikipedia.org over IPv6
 probe = Curl6
 host  = www.wikipedia.org
+
+++ Wikipedia
+menu  = wikipedia.org, compared
+title = wikipedia.org over IPv4 and IPv6
+host  = /Load/Wikipedia4 /Load/Wikipedia6

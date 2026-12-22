@@ -195,6 +195,10 @@ func (s *Server) longSeries(w http.ResponseWriter, r *http.Request, t *config.Ta
 	start := end - (n-1)*res
 	out := series{Target: t.Path, Range: rng, Step: int(res), Start: start, Points: make([][]int64, n), Medians: make([]*uint32, n), Lost: make([][]int, n)}
 
+	if t.HTTP() {
+		out.Phases = make([]*phases, n)
+	}
+
 	ctx := r.Context()
 	id, ok, err := s.opts.Store.TargetID(ctx, t.Path)
 	if err != nil {
@@ -226,6 +230,9 @@ func (s *Server) longSeries(w http.ResponseWriter, r *http.Request, t *config.Ta
 				out.Medians[i] = &median
 			}
 			out.Lost[i] = []int{b.Loss, b.Sent}
+			if out.Phases != nil {
+				out.Phases[i] = b.Phases
+			}
 		}
 		if t.TraceProbe != nil {
 			aspaths, mix, err := s.asMix(ctx, rs)
